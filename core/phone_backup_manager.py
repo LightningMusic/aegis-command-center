@@ -53,6 +53,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -2077,6 +2078,20 @@ class PhoneBackupManager:
             if not dry_run:
                 try:
                     p.unlink()
+                except PermissionError:
+                    # Files copied off a phone over MTP usually arrive with the
+                    # ReadOnly attribute set, and Windows refuses to unlink one
+                    # however permissive its ACL is. Clearing the attribute is
+                    # the difference between a purge that works and one that
+                    # reports 176 "Access is denied" failures.
+                    try:
+                        p.chmod(stat.S_IWRITE)
+                        p.unlink()
+                    except OSError as exc:
+                        out["errors"].append(f"unlink {rel}: {exc}")
+                        out["deleted"] -= 1
+                        out["deleted_bytes"] -= size
+                        continue
                 except OSError as exc:
                     out["errors"].append(f"unlink {rel}: {exc}")
                     out["deleted"] -= 1
