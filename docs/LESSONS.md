@@ -1,0 +1,77 @@
+# Lessons
+
+What went wrong in this project, what fixed it, and what not to repeat. Read this at the start of a session. At the
+end of a session, append the day's lessons: dated, one to three lines each, with the commit that fixed it. Merge
+repeats instead of adding them again, and keep the whole file short.
+
+Format: `date - what went wrong - what fixed it - rule`.
+
+## From the repo's history
+
+### 2026-12-07 - a purge reported success while deleting nothing
+- Files copied off a phone over MTP carry the ReadOnly attribute, and Windows refuses to unlink them. 176 of 1,055
+  deletions failed with WinError 5, and because the failure was counted as an error, not raised, the caller was told
+  the purge ran (ab606db).
+- Rule: clear ReadOnly before unlinking, and check the error count, not the return value. Test a destructive step on a
+  few real files first.
+
+### 2026-12-05 - translating paths can go quietly wrong
+- MTP storage names are not filesystem paths. The ADB backend resolves them by probing the device and proves the
+  mapping before it deletes anything (10f2997).
+- Rule: prove any path mapping against the real device before acting on it. Deleting on the handset is separate from
+  deleting in the backup (ff92d80).
+
+### 2026-11-16 - a file deleted from the backup never came back
+- A manifest entry was trusted, so a run finished in seconds with "nothing to do" while the file was missing (2a2a264).
+- Rule: every manifest skip first checks that the destination really exists. Entries the user excluded are the
+  exception.
+
+### 2026-10-06 - a real zero was thrown away
+- `-gt 0` in the size lookup turned "this file is 0 bytes" into "unknown", so correct empty copies were deleted as
+  broken on every run (11c02ae).
+- Rule: keep "the phone says zero" apart from "the phone won't say".
+
+### 2026-10-05 - empty files and archives counted as backed up
+- 0-byte copies were recorded as ok and counted toward "confirmed on disk" (7b56152). Shell.Application reports a .zip
+  as a folder, so the walker went inside every archive and never copied the archive itself (71db12f). Both showed up
+  as a run that said the phone was complete.
+- Rule: a status of ok needs a real size and a real file. Verify everything by default (10d2963); the fast path is
+  what lets a file quietly never arrive.
+
+### 2026-09-26 - the manifest overstated the backup by 100 GB
+- Older runs keyed entries by the phone path but wrote the file to a category folder, so the manifest said 26,816
+  files and 555.71 GB against 25,265 and 454.97 GB on disk (885d0ce).
+- Rule: reconcile the manifest with what is on disk before quoting a total.
+
+## From working on this PC (2026-12)
+
+### 2026-12-18 - same name and size is not the same file
+- 80 GiB of "duplicates" were empty shells: OneDrive placeholders and phone copies that were zero-filled or partly
+  zero. A real copy and a hollow copy looked identical by name and size.
+- Rule: hash it and sample slices for zeros before choosing which copy to keep. Never trust "it is in the backup" from
+  name and size alone, and never delete the only real copy.
+
+### 2026-12-18 - the index was out of date
+- `aegis.db` was last scanned Dec 9, after comics had moved, so a comparison built on it matched 0 pairs.
+- Rule: walk the live folders for anything that decides a delete; treat the index as a hint.
+
+### 2026-12-19 - a record said "removed" before the delete had worked
+- The note was written in the same command as the shadow-copy delete, and Windows refused the delete. The note was
+  corrected and renamed afterwards. Earlier in the same thread an unverified claim ("deleting frees no space while the
+  snapshot exists") was wrong: a one-file test showed the space came back.
+- Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
+
+### 2026-12-17 - a whole-drive scan stalled the USB hard drive
+- A full scan of D: at background priority still stalled one of its writes for about 50 seconds while the app ran.
+- Rule: check disk load first, run whole-drive jobs when the user is away, and never estimate D: transfer time from a
+  sequential write test.
+
+### 2026-12-16 - a guess about a Windows sound was wrong
+- It was blamed on Phone Link; it was the analyzer and OBS.
+- Rule: find the source before naming it.
+
+### Environment gotchas
+- The Bash tool cannot fork here; use PowerShell and `python -I`. Quoting breaks `-c` strings, so write script files
+  (ASCII only), syntax-check them, then run. Python defaults to cp1252 for files: use `-X utf8` and
+  `encoding="utf-8"`.
+- Report sizes in Windows units (GiB, what the user sees), not decimal GB.
