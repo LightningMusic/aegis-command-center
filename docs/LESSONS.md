@@ -65,6 +65,9 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Qwen3.5 9B summarising rebuild logs failed the bar. Part of it was the answer key: robocopy file lists, wrapped
   comment lines and "failed 0" were counted as error lines the model "missed". Part was the model: it called cut-off and
   traceback logs fine, and mis-copied an error line's number.
+- Fix that worked (same day): a fair key plus plain code setting status and error lines, with the model writing only the
+  sentence, passed 20 of 20; the model deciding everything passed 11 of 20 even with 2x the context. The old prompts used
+  only 1.8K to 3.5K of 8,192 tokens, so more context was not the cure.
 - Rule: read what the plain-code key counts on the real logs before trusting it, include clean "ok" cases, and let plain
   code decide pass or fail while the model writes only the prose. `python -I` drops the script's own folder from the
   path, so scripts that import their neighbours must run without it.
