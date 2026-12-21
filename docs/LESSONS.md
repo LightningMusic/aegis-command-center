@@ -61,6 +61,14 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-21 - the first local-model test scored 0 of 20
+- Qwen3.5 9B summarising rebuild logs failed the bar. Part of it was the answer key: robocopy file lists, wrapped
+  comment lines and "failed 0" were counted as error lines the model "missed". Part was the model: it called cut-off and
+  traceback logs fine, and mis-copied an error line's number.
+- Rule: read what the plain-code key counts on the real logs before trusting it, include clean "ok" cases, and let plain
+  code decide pass or fail while the model writes only the prose. `python -I` drops the script's own folder from the
+  path, so scripts that import their neighbours must run without it.
+
 ### 2026-12-17 - a whole-drive scan stalled the USB hard drive
 - A full scan of D: at background priority still stalled one of its writes for about 50 seconds while the app ran.
 - Rule: check disk load first, run whole-drive jobs when the user is away, and never estimate D: transfer time from a
