@@ -71,6 +71,12 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Rule: read what the plain-code key counts on the real logs before trusting it, include clean "ok" cases, and let plain
   code decide pass or fail while the model writes only the prose. `python -I` drops the script's own folder from the
   path, so scripts that import their neighbours must run without it.
+- Built as the real summarizer (same day). A passing score hides slips: reading all 20 sentences found one the check missed
+  (a clean log called "finished with problems"), so the check was extended to look at that direction too. A new rule I added
+  then rejected 2 correct sentences ("two errors" is right when 2 of 4 lines say ERROR), caught only by reading what was
+  rejected. On 4 unseen real logs, 3 healthy ones read "fail" because the code only knows build and backfill finish words
+  (the model was faithful, the plain code was wrong). Rule: read every rejection as well as every pass, and give each new
+  log type its own finish text (`--finish`) instead of trusting one list.
 
 ### 2026-12-17 - a whole-drive scan stalled the USB hard drive
 - A full scan of D: at background priority still stalled one of its writes for about 50 seconds while the app ran.
