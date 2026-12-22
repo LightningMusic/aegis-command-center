@@ -61,6 +61,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-22 - the obvious finish word for a deploy log also matched its failure line
+- Gave deploy, eval and re-read logs their own finish rules (`log_types.json` in `C:\Coding\local-jobs`). The first marker
+  for deploy, "answering", would have passed `-- NOT ANSWERING` too, because matching ignores case. Reading the script that
+  writes the log showed the failure ending, so the rule now excludes "not" and must be the last line.
+- Rule: pick a finish marker by reading what the failed run prints, not only the healthy one. Test it on altered copies
+  (cut off, failed, traceback) as well as the real logs; a rule written after reading the same logs only proves those logs.
+
 ### 2026-12-21 - the first local-model test scored 0 of 20
 - Qwen3.5 9B summarising rebuild logs failed the bar. Part of it was the answer key: robocopy file lists, wrapped
   comment lines and "failed 0" were counted as error lines the model "missed". Part was the model: it called cut-off and
