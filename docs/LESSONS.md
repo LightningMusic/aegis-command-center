@@ -78,6 +78,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
   2 GiB) silently labelled those files ABSENT. Rule: cast to `[long]`, and rerun when any loop prints an error.
+- I promised "C: to about 85 GB" for clearing those logs; the real gain was 5.75 GB. OneDrive keeps them NTFS-compressed
+  (about 5 to 1), and my scan summed content size. The scan's own total (917 GB) already disagreed with Windows' used space
+  (879 GB), which I explained away as hard links. Rule: before quoting space to be freed, compare allocated size
+  (`GetCompressedFileSize`) with content size, chase any gap between the scan total and the used-space figure, and delete a
+  small batch first and watch free space move. The cause of the log volume was one repeating line (6,614 times in two files).
 
 ### 2026-12-23 - three numbers or labels that were given before they were checked
 - Temp: my first size ("about 10 GB") counted four named groups and missed 47 small Visual Studio installer copies (8 GB).
