@@ -77,7 +77,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   storage events. The 14:22 one fell inside R6Analyzer's `build_and_deploy.bat` (xcopy at 38 MB/s on C:, a 1.4 GB temp copy
   that C: free dipped by and then got back). The watcher's `io` lines count every volume, so a big number there (a python
   reading D:) is not proof of C: writes. The paced 30,601-file delete at 13:50 did not trip it. Restart the watcher with
-  `run_in_background`, not `Start-Process`, or its exit goes unseen.
+  `run_in_background`, not `Start-Process`, or its exit goes unseen. The 16:36 exit was a 40 s "loop gap", not a canary:
+  the timed canary (<5 s) and event polls (<20 s) passed, so the lost time was in the watcher's own sleep/heartbeat step or
+  a whole-machine stall, and the log cannot tell which. It fell on a second `build_and_deploy.bat` xcopy (189 MB in 3 s)
+  with no storage events, and C: free was 68 GB by then (not by me). Third alert in a row that lines up with that build.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
