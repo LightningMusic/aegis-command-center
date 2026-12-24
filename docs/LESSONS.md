@@ -70,6 +70,14 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Brave's `restore_on_startup` was unset, so closing it would not bring its windows back. Closing window by window raised
   "Close all tabs?", which UI Automation can read. Rule: check the restore setting, back up `Sessions` (two files stay locked
   while it runs, so copy again after exit), and read any prompt before pressing a button.
+- The 00:57 watcher alert was an 8.7 s canary stall (last night 136 s) with no NTFS or Storport 30 s events and 1-2 ms
+  latency afterwards, at the busiest minute (lab VMs booting, two python jobs, model reload, commit 104 of 115.7 GiB).
+  Rule: compare the stall length and the commit counter with the previous alert before judging; short stall plus high commit
+  is memory pressure, not the SSD.
+- C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
+  Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
+  (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
+  2 GiB) silently labelled those files ABSENT. Rule: cast to `[long]`, and rerun when any loop prints an error.
 
 ### 2026-12-23 - three numbers or labels that were given before they were checked
 - Temp: my first size ("about 10 GB") counted four named groups and missed 47 small Visual Studio installer copies (8 GB).
