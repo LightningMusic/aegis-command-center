@@ -73,7 +73,9 @@ Format: `date - what went wrong - what fixed it - rule`.
 - The 00:57 watcher alert was an 8.7 s canary stall (last night 136 s) with no NTFS or Storport 30 s events and 1-2 ms
   latency afterwards, at the busiest minute (lab VMs booting, two python jobs, model reload, commit 104 of 115.7 GiB).
   Rule: compare the stall length and the commit counter with the previous alert before judging; short stall plus high commit
-  is memory pressure, not the SSD.
+  is memory pressure, not the SSD. A third alert at 14:04 (5.8 s) came with 20.7 GiB free and commit at 67%, so it was a
+  write burst (a 112 MB PowerShell, python, Defender, VS Code in the same 3 s) with no storage events; the paced 30,601-file
+  delete at 13:50 did not trip it. Restart the watcher with `run_in_background`, not `Start-Process`, or its exit goes unseen.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
