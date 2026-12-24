@@ -61,6 +61,17 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-23 - three numbers or labels that were given before they were checked
+- Temp: my first size ("about 10 GB") counted four named groups and missed 47 small Visual Studio installer copies (8 GB).
+  The real stale total was 18.49 GB. Rule: list every top-level item grouped by name pattern before quoting a total. The
+  copies came from a scheduled task, so the task was the fix (disabled 12-16), not the deletion.
+- Watcher: the 19:55 alert (one 136 s poll) looked like the old C: freeze but had no Storport timeout or reset. Windows had
+  run short of memory commit (90.7 of 115.7 GiB across 734 processes), grew the page file to 52 GiB, and Volsnap deleted C:'s
+  shadow copies. Rule: a watcher "C: event" is not a verdict; read Storport, the low-memory popup and the commit counter
+  before blaming the SSD.
+- ISO: the lab's old eval ISO existed but was a September 2024 build, so expired. Rule: open the image read-only and read
+  its version and build date before calling an existing ISO usable; keep the old one as the fallback.
+
 ### 2026-12-22 - the obvious finish word for a deploy log also matched its failure line
 - Gave deploy, eval and re-read logs their own finish rules (`log_types.json` in `C:\Coding\local-jobs`). The first marker
   for deploy, "answering", would have passed `-- NOT ANSWERING` too, because matching ignores case. Reading the script that
