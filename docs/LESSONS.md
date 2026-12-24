@@ -61,6 +61,16 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-24 - a speed test printed nothing, and "free RAM" moved under me
+- A PowerShell function that prints a line and then returns `$true`, used inside `if (...)`, hands the line to the `if` and
+  never shows it: the cold and warm speed lines were lost after an 11-minute model load. Rule: a test function returns one
+  object and prints outside the condition.
+- Available RAM read 16.0 GiB, then 6.6 GiB seven minutes later: another session's model load (10.4 GiB, mostly the mapped
+  model file) and two python jobs took it. Rule: quote a RAM number with its time and say what else was starting.
+- Brave's `restore_on_startup` was unset, so closing it would not bring its windows back. Closing window by window raised
+  "Close all tabs?", which UI Automation can read. Rule: check the restore setting, back up `Sessions` (two files stay locked
+  while it runs, so copy again after exit), and read any prompt before pressing a button.
+
 ### 2026-12-23 - three numbers or labels that were given before they were checked
 - Temp: my first size ("about 10 GB") counted four named groups and missed 47 small Visual Studio installer copies (8 GB).
   The real stale total was 18.49 GB. Rule: list every top-level item grouped by name pattern before quoting a total. The
