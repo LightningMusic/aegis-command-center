@@ -85,7 +85,8 @@ Format: `date - what went wrong - what fixed it - rule`.
   `\Device\Harddisk6\DR14`, but `Get-Disk` only has disks 0-5. The VHDMP log showed another session had mounted a 600 MB
   `winpe_part.vhd` (in its scratchpad on C:) and detached it at 21:39:21, which Storport logged as "surprise removed". The
   watcher's System-log query is not limited to C:'s disk, so any mounted-then-detached virtual or USB disk trips it. Rule:
-  map the `HarddiskN` number to `Get-Disk` first; a number that no longer exists is a transient virtual disk.
+  map the `HarddiskN` number to `Get-Disk` first; a number that no longer exists is a transient virtual disk. The watcher
+  looks back 45 s at start, so a restart inside 45 s of an event re-trips on the same events; wait a minute first.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
