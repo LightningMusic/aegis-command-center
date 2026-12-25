@@ -81,6 +81,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   the timed canary (<5 s) and event polls (<20 s) passed, so the lost time was in the watcher's own sleep/heartbeat step or
   a whole-machine stall, and the log cannot tell which. It fell on a second `build_and_deploy.bat` xcopy (189 MB in 3 s)
   with no storage events, and C: free was 68 GB by then (not by me). Third alert in a row that lines up with that build.
+  The 21:39 exit (after 5 quiet hours) was four disk id 51 "error during a paging operation" warnings on
+  `\Device\Harddisk6\DR14`, but `Get-Disk` only has disks 0-5. The VHDMP log showed another session had mounted a 600 MB
+  `winpe_part.vhd` (in its scratchpad on C:) and detached it at 21:39:21, which Storport logged as "surprise removed". The
+  watcher's System-log query is not limited to C:'s disk, so any mounted-then-detached virtual or USB disk trips it. Rule:
+  map the `HarddiskN` number to `Get-Disk` first; a number that no longer exists is a transient virtual disk.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
