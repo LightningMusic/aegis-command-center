@@ -98,7 +98,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   (121 down to 63 MB/s = a real spinning disk), 150 random 4K reads (19 ms median), the last MB, sector 0 against sectors at
   2^k GiB (wraparound fakes repeat the MBR), and `fsutil` volume creation date plus MFT size (formatted 2026-03-16, MFT 256 KB =
   never used). Windows' counters over a USB bridge are partial (PowerOnHours read 0); only a full write-and-read-back proves
-  capacity, so ask before writing to a new drive.
+  capacity, so ask before writing to a new drive. I told the user the test cost "one CPU thread of Defender" from a 12-sample
+  reading taken only while the test ran; after they approved an exclusion it changed nothing, and MsMpEng's own CPU time
+  (909,787 s over 10.9 days) showed it had been at about 97% of one core since boot. Take a baseline before blaming a new
+  workload, and read `Process.CPU` against uptime for any long-lived service.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
