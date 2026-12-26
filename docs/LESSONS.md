@@ -93,6 +93,12 @@ Format: `date - what went wrong - what fixed it - rule`.
   "one poll took 30 s" at 23:47:58 was the next kind: a second QEMU guest (4 GB) started, free RAM fell 17.7 to 10.5 GiB, no
   storage events, and C: free was 46.5 GB with the Aquila build (`C:\Users\Public\aq-build`, 17.6 GB) and the WinPE scratch
   (19.4 GB) both on C:. Two sessions' boot tests in parallel are enough to trip it; neither is a C: fault.
+- A new Seagate 2 TB arrived as F:, the letter the archived SD card used: identify a drive by serial (`Get-PhysicalDisk`), not
+  letter, before applying any F: rule. Read-only checks that worked through its UAS case: raw sequential reads at 0/25/50/75/97%
+  (121 down to 63 MB/s = a real spinning disk), 150 random 4K reads (19 ms median), the last MB, sector 0 against sectors at
+  2^k GiB (wraparound fakes repeat the MBR), and `fsutil` volume creation date plus MFT size (formatted 2026-03-16, MFT 256 KB =
+  never used). Windows' counters over a USB bridge are partial (PowerOnHours read 0); only a full write-and-read-back proves
+  capacity, so ask before writing to a new drive.
 - C: space report: a per-extension total (`.odl` 33 GB) found OneDrive's log folder, which the folder lists buried. The
   Aegis index (12-9) gave only dead D: paths, so cross-drive "duplicates" came from the dated backup that mirrors C: paths
   (8 slice compares, nonzero, plus a hash against SHA256SUMS). A loop that printed `[math]::Max(0, <long>)` errors (over
