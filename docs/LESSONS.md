@@ -80,6 +80,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   the CH340 device was the user's ESP32 stream-deck board, not a "serial adapter". I also read J: "WINPE" as their Work-USB:
   same model and exact size, different serial (DDF1427F vs 48E926EC). Rule: before describing someone's wiring or naming a
   stick, read the device ids, the root port and the serial; never infer from a label, a size, or "it must be".
+- My own `Get-StorageReliabilityCounter` calls log harmless Storport id 549 lines ("first instance of the error", opcode 0x4D
+  LOG SENSE sense 5/24/00 on the NVMe, 0xA1 sense 5/20/00 on a USB bridge = "command not supported"). Check the opcode and the
+  timestamp against your own commands before counting a 549 as a fault. The real C: stall signal is ids 554/557 (30 s+);
+  the last was 12-16 18:57, and the hourly 505 summary's latency buckets show how many IOs ran slow (0 over 512 ms on 12-26).
 - The watcher's System-log check also trips on the card reader changing cards (disk 4, LBA 0, ids 153 and 51), and the
   "loop gap" exits fell on R6 `build_and_deploy.bat` xcopies again. Same rule as 12-24: map `HarddiskN` to `Get-Disk`.
 
