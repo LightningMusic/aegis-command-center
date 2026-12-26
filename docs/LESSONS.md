@@ -61,6 +61,28 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-26 - the new drive passed, and I described the user's USB wiring from guesses
+- The Seagate 2 TB (NT3FWHC3) full write-and-read-back passed: 1,862.83 GiB written and verified, 0 I/O errors, 0 mismatches,
+  14.7 h (23:07 to 13:46), temp 30 to 47 C (max 49), reads 0 errors. Write speed by tenth of the drive 75 down to 45 MB/s,
+  verify 127 down to 61; the dip to about 40 MB/s near 90% and the climb back to 63 at 94% was shared bus time, not errors.
+  The script deleted its own files and F: free matched the pre-test byte count within 1.8 MB (NTFS metadata).
+- The test's host log went silent for 13 minutes (00:01 to 00:14) while the worker kept writing: its monitor loop sat in a
+  Storage WMI call during a D: backlog. A silent log is not a dead test. Check F: free space moving and read the temperature
+  yourself; the abort-on-55-C check only runs while the host loop does. Rule: a long test needs a liveness signal that does
+  not use the same slow call as its readings.
+- Moving the user's new 16-port hub (VIA VL822 chips) to the adjacent back port fixed it: its SuperSpeed hub had failed to start
+  (problem code 10) on one root port, and no arrival event for either R6 stick was ever logged. No arrival event means the
+  device never enumerated; check the hub chips' Status and problem code (`Get-PnpDevice -Class USB`) before blaming the sticks.
+  The same bump of D:'s cord queued about 215 requests (read waits 280 to 400 s, no Windows errors) and drained in 14 minutes.
+  Reading a log file on D: during that hung my own checks twice; do not touch D: while it backlogs.
+- Wrong hardware statements I made and had to retract: "try the hub's USB 2 ports" (every port is USB 3; the "USB 2 half" is
+  the other half of the same chip), "a keyboard comes through the new hub" (it sits under a Terminus hub on the board), and
+  the CH340 device was the user's ESP32 stream-deck board, not a "serial adapter". I also read J: "WINPE" as their Work-USB:
+  same model and exact size, different serial (DDF1427F vs 48E926EC). Rule: before describing someone's wiring or naming a
+  stick, read the device ids, the root port and the serial; never infer from a label, a size, or "it must be".
+- The watcher's System-log check also trips on the card reader changing cards (disk 4, LBA 0, ids 153 and 51), and the
+  "loop gap" exits fell on R6 `build_and_deploy.bat` xcopies again. Same rule as 12-24: map `HarddiskN` to `Get-Disk`.
+
 ### 2026-12-24 - a speed test printed nothing, and "free RAM" moved under me
 - A PowerShell function that prints a line and then returns `$true`, used inside `if (...)`, hands the line to the `if` and
   never shows it: the cold and warm speed lines were lost after an 11-minute model load. Rule: a test function returns one
