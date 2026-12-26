@@ -84,6 +84,18 @@ Format: `date - what went wrong - what fixed it - rule`.
   LOG SENSE sense 5/24/00 on the NVMe, 0xA1 sense 5/20/00 on a USB bridge = "command not supported"). Check the opcode and the
   timestamp against your own commands before counting a 549 as a fault. The real C: stall signal is ids 554/557 (30 s+);
   the last was 12-16 18:57, and the hourly 505 summary's latency buckets show how many IOs ran slow (0 over 512 ms on 12-26).
+- "Where did 22 GB of C: go" (69.7 to 47.9 GB, 12-24 to 12-26): a file scan cannot see most of it. Windows restore-point
+  storage (`vssadmin list shadowstorage`, 16.2 GB used, capped at 18.6) lives in System Volume Information and is denied to
+  scans; two "Windows Update" restore points (12-24 18:30) and a client snapshot (12-25 21:17) filled it. The rest was a 5.65 GB
+  live kernel dump `C:\Windows\LiveKernelReports\ResourceTimeout-20261226-0010.dmp` (written during the 00:10 D: stall), about
+  4 GB of video-editor work files and 0.5 GB of Aquila boot media. Rule: diff two saved scans for the files, then add shadow
+  storage, `LiveKernelReports`, the pagefile and anything already cleared since the first scan (the 12-24 scan predates the
+  OneDrive log clear, so its total looked 30 GB too high). Starting the three Hyper-V lab VMs took a further 13 GB of C: in
+  two minutes (RAM-sized `.VMRS` files 7.7 GB plus growing `.avhdx` differencing disks), so "the lab hasn't grown" was true
+  only until it started: a VM's real C: cost is its disks plus its RAM size.
+- Copying the Work-USB (robocopy `/COPY:DAT /DCOPY:DAT`) put the source root's hidden+system flags on the destination folder
+  and made my own `Get-Item` fail; use `-Force` on every `Get-Item`/`Get-ChildItem` of a copied tree and clear the flags on
+  the destination folder you created. Verify a copy by re-reading both sides (SHA-256, size, counts), never from the copy log.
 - The watcher's System-log check also trips on the card reader changing cards (disk 4, LBA 0, ids 153 and 51), and the
   "loop gap" exits fell on R6 `build_and_deploy.bat` xcopies again. Same rule as 12-24: map `HarddiskN` to `Get-Disk`.
 
