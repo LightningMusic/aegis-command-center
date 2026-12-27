@@ -61,6 +61,31 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
+- The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
+  (68 files, 24.2 GiB, 0 mismatches, 8.6 min) and the kernel-dump move (four SHA-256s equal, C: original deleted only then).
+  It keeps static state: a second run in the SAME PowerShell process re-lists the first run's files and reports phantom
+  failures and "NOT CLEAN" although the real files verified. One run per process, and confirm the intended files against an
+  independent hash compare. `$home` is a read-only PowerShell variable: never use it as a path name. OneDrive placeholder
+  files carry a reparse point and the copier skips them; copy those separately and check against known hashes.
+- C: fell to 28.9 GB: two causes. The dip was the lab's three Acme VMs running (RAM-sized memory files plus differencing
+  disks); it recovered to 50 GB when they stopped. The lasting 8 GB loss since the afternoon was other work: a 2.5 GB Aquila
+  stick image, 2 GB of video work, a 1.3 GB download, 1.7 GB of Temp and restore-point growth. Method that found it: re-run
+  the saved C: scan and diff it against the earlier one (folders and the big-file list), sample per-process write bytes over
+  30 s, and group recently created files by folder. Another session's "it isn't us" can be half right: separate the dip from
+  the permanent growth before answering.
+- Re-read the list immediately before an approved delete. The user approved deleting "three restore points, about 18 GB";
+  Windows had pruned two on its own, one was left holding 6 GB, and free space rose only 1.3 GB. Delete by shadow ID, then
+  report what actually changed instead of the promised number.
+- A relayed user reply counts only when its `prev_id` matches a post that is in the same envelope (the restore-point "Delete
+  restore points" did); the sending session's own notes carry no approval, so the extra .gemini and E: copies waited for the
+  user's own words. My "unmatched comics 9.5 GB" backup line was a name-matching artifact already corrected in memory: check
+  memory for a corrected number before restating it in a plan.
+- Chromebook cannot reach Jellyfin: the PC side was healthy (service, port 8096, serve :10000 answered), the Chromebook's
+  Linux VM `penguin` had been off the tailnet since 12-18. Check `tailscale status --json` peer `Online`/`LastSeen` before
+  chasing the PC. The only public service is the Funnel on 443 to the WSL R6 server (port 8000); the user confirmed it is
+  intended and wants any second one flagged.
+
 ### 2026-12-26 - the new drive passed, and I described the user's USB wiring from guesses
 - The Seagate 2 TB (NT3FWHC3) full write-and-read-back passed: 1,862.83 GiB written and verified, 0 I/O errors, 0 mismatches,
   14.7 h (23:07 to 13:46), temp 30 to 47 C (max 49), reads 0 errors. Write speed by tenth of the drive 75 down to 45 MB/s,
