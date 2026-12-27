@@ -74,6 +74,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   the saved C: scan and diff it against the earlier one (folders and the big-file list), sample per-process write bytes over
   30 s, and group recently created files by folder. Another session's "it isn't us" can be half right: separate the dip from
   the permanent growth before answering.
+- A free-space monitor must use the user's own alarm line and log when each new low happens. I re-armed one at 20 GB
+  while the user's rule is 30 GB; it later reported a low of 23.97 GB that never alerted and had no timestamp, so the
+  cause could only be guessed (most likely the lab VMs shutting down at 22:02). Re-arm at 30 GB and write each new low
+  with its time to a file.
 - Re-read the list immediately before an approved delete. The user approved deleting "three restore points, about 18 GB";
   Windows had pruned two on its own, one was left holding 6 GB, and free space rose only 1.3 GB. Delete by shadow ID, then
   report what actually changed instead of the promised number.
