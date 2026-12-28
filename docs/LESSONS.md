@@ -103,6 +103,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   (publickey)"); use `-N ''` in 7 and check with `ssh-keygen -y -P '' -f key`; fixed in place with `ssh-keygen -p -P '""' -N ''`
   so the key pair, and the laptop, stayed unchanged. (2) `ssh -o UserKnownHostsFile=C:\Users\First Last\...` is split at the
   space, so the pinned host key was "not known"; quote the path inside the option. `ssh -vv` shows both in seconds.
+- First full `inventory send` through the agent (12-27 23:43): the SSH session reset about 80 s in and port 22 timed out for a
+  minute, but the job kept running on the laptop and its zip reached the desktop at 23:45. A long synchronous call over a
+  laptop's Wi-Fi and the tailnet is fragile; the nightly task is not affected (it runs locally), but anything long that the
+  desktop starts should be started detached on the laptop and polled afterwards, and a dropped session is not a failed job:
+  look at `status`, `log` and Downloads before re-running.
 - Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
   close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
   file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that
