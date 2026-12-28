@@ -90,6 +90,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   double-quoted PowerShell string meant as a newline: it is literal text, and mine turned a comment line into one that
   swallowed the `return` after it. This desktop already runs its own sshd (key-only, tailnet range only, two authorized
   keys including the laptop's); a dry run of the laptop setup against it is safe and was proven to change nothing.
+- First real run of the laptop setup (12-27 23:1x) stopped at "Cannot find ... System32\OpenSSH\sshd_config_default": on
+  that laptop the OpenSSH Server feature call returned without error but the program files were not there (most likely a
+  pending restart). The tests could not have caught it because this desktop already had the files. Fixes in v2: install
+  OpenSSH first so a restart request stops the script before any other change, check that sshd.exe really exists
+  afterwards, do not depend on `sshd_config_default` (write a minimal base config if it is missing), and on any error write
+  an error report (feature state, folder listing, pending-restart flags, DISM log tail) and Taildrop it to the desktop.
+  Rule: a script run on a machine you cannot see needs to prove each prerequisite itself and report what it found.
 - Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
   close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
   file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that

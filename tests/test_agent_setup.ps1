@@ -34,6 +34,7 @@ Write-Host 'sshd_config merge'
 $bases = @{
     'Windows default' = [IO.File]::ReadAllText((Join-Path $env:windir 'System32\OpenSSH\sshd_config_default'))
     'a hardened existing config' = "PubkeyAuthentication yes`r`nPasswordAuthentication no`r`nSubsystem sftp sftp-server.exe`r`nMatch Group administrators`r`n       AuthorizedKeysFile __PROGRAMDATA__/ssh/administrators_authorized_keys`r`n"
+    'the minimal fallback base (no Windows default file)' = $MinimalSshdConfig
     'no Match block at all' = "Port 22`r`nSubsystem sftp sftp-server.exe`r`n"
 }
 $pattern = ConvertTo-SshdUserPattern 'Elijah Duchene'
@@ -74,7 +75,7 @@ function Snapshot {
     [pscustomobject]@{
         Sshd = (Get-Service sshd -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Status)/$($_.StartType)" })
         Rules = ((Get-NetFirewallRule | Sort-Object Name | ForEach-Object { $_.Name + ':' + $_.Enabled }) -join ';').GetHashCode()
-        Tasks = ((Get-ScheduledTask | Sort-Object TaskName | ForEach-Object { $_.TaskName + ':' + $_.State }) -join ';').GetHashCode()
+        Tasks = ((Get-ScheduledTask | Sort-Object TaskPath, TaskName | ForEach-Object { $_.TaskPath + $_.TaskName }) -join ';').GetHashCode()   # names only: task STATES change on their own
         Config = (Get-FileHash 'C:\ProgramData\ssh\sshd_config').Hash
         Keys = (Get-FileHash 'C:\ProgramData\ssh\administrators_authorized_keys').Hash
         Home = (Test-Path 'C:\ProgramData\AegisAgent')
@@ -88,6 +89,7 @@ $after = Snapshot
 Ok 'dry run exits 0' ($dryExit -eq 0) (($out | Select-Object -Last 3) -join ' | ')
 Ok 'dry run prints the plan' (($out -join "`n").Contains('The plan'))
 Ok 'dry run says it changes nothing' (($out -join "`n").Contains('DRY RUN'))
+Ok 'dry run installs OpenSSH first' (($out -join "`n") -match '(?s)1\. OpenSSH Server.*2\. Agent folder')
 Ok 'dry run never asks for YES' (-not (($out -join "`n").Contains('Type YES')))
 Ok 'sshd service unchanged' ($before.Sshd -eq $after.Sshd)
 Ok 'firewall rules unchanged' ($before.Rules -eq $after.Rules)

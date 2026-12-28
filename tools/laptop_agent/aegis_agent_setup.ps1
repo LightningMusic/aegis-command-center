@@ -132,16 +132,22 @@ function New-SshdConfigText([string]$original, [string]$userPattern) {
     return (($result -join "`r`n").TrimEnd() + "`r`n")
 }
 
+# Used only if Windows did not provide sshd_config_default: no sftp subsystem, nothing but comments, so the Aegis blocks
+# added after it are the whole effective policy.
+$MinimalSshdConfig = @(
+    '# Minimal base written by aegis_agent_setup.ps1 because Windows had no sshd_config_default.',
+    '# No sftp subsystem is defined. Everything that matters is in the AEGIS AGENT blocks below.',
+    ''
+) -join "`r`n"
+
 function New-AuthorizedKeysText([string]$ip, [string]$key) {
     if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { throw "Not an IPv4 address: $ip" }
     if ($key -notmatch '^ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9@._-]+)?$') { throw 'The public key is not in the expected form.' }
     return ('restrict,from="' + $ip + '" ' + $key + "`r`n")
 }
 
-if ($MyInvocation.InvocationName -eq '.') { return }   # dot-sourced by the tests: stop after the definitions
 
 # ---------------------------------------------------------------- output helpers
-$ErrorActionPreference = 'Stop'
 function Say([string]$t) { Write-Host $t }
 function Head([string]$t) { Write-Host ''; Write-Host ('== ' + $t) -ForegroundColor Cyan }
 function Act([string]$desc, [scriptblock]$block) {
@@ -171,6 +177,52 @@ function Invoke-Native([string]$exe, [string[]]$argList, [string]$inputText = ''
         $rc = $LASTEXITCODE
     } finally { $ErrorActionPreference = $prev }
     return [pscustomobject]@{ Code = $rc; Out = @($out) }
+}
+
+function Test-OpenSSHFiles { return ((Test-Path -LiteralPath $SshdExe) -and (Test-Path -LiteralPath $SshKeygenExe)) }
+
+# Installs the OpenSSH Server Windows feature and proves the program files are really there afterwards.
+function Install-OpenSSHServer {
+    if (Test-OpenSSHFiles) { return }
+    $result = Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0'
+    if (Test-OpenSSHFiles) { return }
+    $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
+    $restart = $false
+    try { $restart = [bool]$result.RestartNeeded } catch {}
+    $state = 'unknown'
+    if ($cap) { $state = [string]$cap.State }
+    if ($restart -or $state -ne 'Installed') {
+        throw ('RESTART: Windows has not finished installing OpenSSH Server (feature state: ' + $state + ', restart needed: ' + $restart + '). Restart the laptop, then run this script again. Nothing else has been changed.')
+    }
+    throw ('Windows says OpenSSH Server is installed, but sshd.exe is not in ' + (Split-Path -Parent $SshdExe) + '. A report with details was made.')
+}
+
+# Facts for troubleshooting, written to a text file (and sent to the desktop when possible). No secrets in it.
+function Write-ErrorReport([string]$message, [string]$stack) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('Aegis agent setup ERROR report')
+    $lines.Add('time: ' + (Get-Date -Format 's') + '   setup version: ' + $SetupVersion)
+    $lines.Add('computer: ' + $env:COMPUTERNAME + '   windows: ' + [Environment]::OSVersion.VersionString)
+    $lines.Add('error: ' + $message)
+    $lines.Add('where: ' + ($stack -replace '\s+', ' '))
+    try { Get-WindowsCapability -Online -Name 'OpenSSH*' -ErrorAction Stop | ForEach-Object { $lines.Add('feature: ' + $_.Name + ' = ' + $_.State) } } catch { $lines.Add('feature query failed: ' + $_.Exception.Message) }
+    $dir = Split-Path -Parent $SshdExe
+    if (Test-Path -LiteralPath $dir) { $lines.Add('files in ' + $dir + ': ' + ((Get-ChildItem -LiteralPath $dir -Force | ForEach-Object { $_.Name }) -join ', ')) } else { $lines.Add($dir + ' does not exist') }
+    $svc = Get-Service sshd -ErrorAction SilentlyContinue
+    if ($svc) { $lines.Add('sshd service: ' + $svc.Status + ' / ' + $svc.StartType) } else { $lines.Add('sshd service: not present') }
+    $lines.Add('pending restart flags: CBS=' + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') + ' WU=' + (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+    $dism = Join-Path $env:windir 'Logs\DISM\dism.log'
+    if (Test-Path -LiteralPath $dism) { $lines.Add('--- last lines of dism.log ---'); Get-Content -LiteralPath $dism -Tail 25 -ErrorAction SilentlyContinue | ForEach-Object { $lines.Add($_) } }
+    $outDir = Join-Path $AgentHome 'out'
+    if (-not (Test-Path -LiteralPath $outDir)) { $outDir = $env:TEMP }
+    $path = Join-Path $outDir 'setup-error-report.txt'
+    $lines | Set-Content -LiteralPath $path -Encoding ASCII
+    Write-Host ('A report with details was written to ' + $path) -ForegroundColor Yellow
+    if (Test-Path -LiteralPath $TailscaleExe) {
+        $s = Invoke-Native $TailscaleExe @('file', 'cp', $path, ($DesktopName + ':'))
+        if ($s.Code -eq 0) { Write-Host ('and sent to ' + $DesktopName + ' with Tailscale.') -ForegroundColor Yellow }
+    }
+    return $path
 }
 
 # A real login test through the live sshd on this computer. A one-off test key, allowed only from 127.0.0.1, is added to the
@@ -298,9 +350,8 @@ function Invoke-Install {
     }
 
     $sshdSvc = Get-Service sshd -ErrorAction SilentlyContinue
-    $capability = $null
-    try { $capability = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' -ErrorAction Stop | Select-Object -First 1 } catch {}
-    $installed = ([bool]$sshdSvc) -or ($capability -and $capability.State -eq 'Installed')
+    # "installed" means the program files are really there, not just that Windows says so
+    $installed = Test-OpenSSHFiles
     if ($sshdSvc) { Say ('  OpenSSH Server is already here (service: ' + $sshdSvc.Status + ', start: ' + $sshdSvc.StartType + ')') }
     if ($sshdSvc -and $sshdSvc.Status -eq 'Running') {
         Say '  NOTE: sshd is already running. This setup will restrict it to key-only login for one user and move it behind a'
@@ -320,7 +371,7 @@ function Invoke-Install {
     Say ('  agent folder:   ' + $AgentHome)
     Say ('  allowed user:   ' + $user + '   (key-only, from ' + $DesktopIp + ' only)')
     Say ('  firewall:       TCP 22 allowed only from ' + $DesktopIp + "; Windows' open OpenSSH rule switched off")
-    Say ('  OpenSSH Server: ' + $(if ($installed) { 'already installed' } else { 'will be installed (needs internet, about 1 minute)' }))
+    Say ('  OpenSSH Server: ' + $(if ($installed) { 'already installed' } else { 'will be installed first (needs internet, about 1 minute; Windows may ask for a restart, and if so this script stops before changing anything else)' }))
     Say ('  nightly task:   ' + $(if ($NoTask) { 'skipped (-NoTask)' } else { '03:30 daily as ' + $user + ', low priority, sends a small zip to ' + $DesktopName }))
     if ($DryRun) { Say ''; Say '  This is a DRY RUN: the lines below show each step and nothing is changed.' }
     else {
@@ -340,7 +391,11 @@ function Invoke-Install {
     $defaultRule = Get-NetFirewallRule -Name $DefaultRuleName -ErrorAction SilentlyContinue
     if ($defaultRule -and $defaultRule.Enabled -eq 'True') { $state.default_rule_was_enabled = $true }
 
-    Head '1. Agent folder'
+    Head '1. OpenSSH Server (first: if Windows needs a restart for it, nothing else has been changed yet)'
+    if ($installed) { Say '  already installed' }
+    else { Act 'install the OpenSSH Server Windows feature and check that sshd.exe is really there' { Install-OpenSSHServer } }
+
+    Head '2. Agent folder'
     Act "create $AgentHome and copy the two scripts in" {
         New-Item -ItemType Directory -Force -Path $AgentHome, (Join-Path $AgentHome 'logs'), (Join-Path $AgentHome 'out') | Out-Null
         Copy-Item -LiteralPath (Join-Path $here 'aegis_agent.ps1') -Destination (Join-Path $AgentHome 'aegis_agent.ps1') -Force
@@ -355,11 +410,6 @@ function Invoke-Install {
         & icacls.exe $AgentHome /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' ($user + ':(OI)(CI)RX') | Out-Null
         & icacls.exe (Join-Path $AgentHome 'logs') /grant ($user + ':(OI)(CI)M') | Out-Null
         & icacls.exe (Join-Path $AgentHome 'out') /grant ($user + ':(OI)(CI)M') | Out-Null
-    }
-
-    Head '2. OpenSSH Server'
-    if (-not $installed) {
-        Act 'install the OpenSSH Server Windows feature' { Add-WindowsCapability -Online -Name 'OpenSSH.Server~~~~0.0.1.0' | Out-Null }
     }
 
     Head '3. Firewall (done before sshd is started, so it is never open to the whole network)'
@@ -377,9 +427,18 @@ function Invoke-Install {
     Act 'create sshd_config and the host keys if this is a first install' {
         if (-not (Test-Path -LiteralPath $SshdConfig)) {
             New-Item -ItemType Directory -Force -Path $SshDir | Out-Null
-            Copy-Item -LiteralPath (Join-Path $env:windir 'System32\OpenSSH\sshd_config_default') -Destination $SshdConfig
+            $default = Join-Path $env:windir 'System32\OpenSSH\sshd_config_default'
+            if (Test-Path -LiteralPath $default) { Copy-Item -LiteralPath $default -Destination $SshdConfig }
+            else {
+                [IO.File]::WriteAllText($SshdConfig, $MinimalSshdConfig, (New-Object System.Text.UTF8Encoding($false)))
+                Say '  (Windows has no sshd_config_default on this computer, so a minimal base config was written instead)'
+            }
+        }
+        if (-not (Test-Path -LiteralPath (Join-Path $SshDir 'ssh_host_ed25519_key'))) {
             Start-Service sshd          # the first start creates the host keys; the firewall is already closed to everyone else
+            Start-Sleep -Seconds 3
             Stop-Service sshd -Force
+            if (-not (Test-Path -LiteralPath (Join-Path $SshDir 'ssh_host_ed25519_key'))) { throw 'sshd did not create its host keys on first start.' }
         }
     }
     Act 'merge the Aegis settings into sshd_config, test the result with sshd -t, then swap it in (the old file is backed up)' {
@@ -469,6 +528,9 @@ function Invoke-Install {
     Say 'otherwise this laptop silently drops off the tailnet when its key expires and the desktop cannot reach it.'
 }
 
+if ($MyInvocation.InvocationName -eq '.') { return }   # dot-sourced by the tests: stop after the definitions
+$ErrorActionPreference = 'Stop'
+
 # ---------------------------------------------------------------- main
 try {
     if ($SelfTest) {
@@ -490,8 +552,16 @@ try {
         Invoke-Install
     }
 } catch {
+    $msg = $_.Exception.Message
     Write-Host ''
-    Write-Host ('Stopped with an error: ' + $_.Exception.Message) -ForegroundColor Red
-    Write-Host 'Some steps may already have been applied. Run  .\aegis_agent_setup.ps1 -Uninstall  to put everything back.' -ForegroundColor Red
+    if ($msg.StartsWith('RESTART:')) {
+        Write-Host $msg.Substring(8).Trim() -ForegroundColor Yellow
+        [void](Write-ErrorReport $msg ([string]$_.ScriptStackTrace))
+        exit 3
+    }
+    Write-Host ('Stopped with an error: ' + $msg) -ForegroundColor Red
+    [void](Write-ErrorReport $msg ([string]$_.ScriptStackTrace))
+    Write-Host 'Some steps may already have been applied. You can run this script again (it is safe to repeat),' -ForegroundColor Red
+    Write-Host 'or run  .\aegis_agent_setup.ps1 -Uninstall  to put everything back.' -ForegroundColor Red
     exit 1
 }
