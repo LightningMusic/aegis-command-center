@@ -86,6 +86,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   the user's own scripts for who uses a model before offering to delete it (Aider setup uses Ollama's `qwen2.5-coder:7b` and
   `deephat`; the log summarizer uses `qwen3.5:9b`). Epic's launcher has no command-line uninstall and was open, so a Fortnite
   removal needs a click or the user's OK to close it.
+- Which Qwen is "used for what": the C: Ollama on 11434 is AegisCoder (Aider setup, qwen2.5-coder:7b, deephat), the D: store on
+  11435 is Story AI's private server, and `D:\AI\Get-LocalModels.ps1` pulled the big Qwen/gpt-oss models as an offline library.
+  Ollama's server logs only reach back to 12-12, so "no load logged" means "not since then", not "never used". The user asked me to
+  compare two uncensored models by probing them with security prompts; an automated safety check stopped that plan and I
+  declined it rather than reword it. Offer a model's size, architecture and recorded use instead, and let the user compare them.
 - The user said to remove "the other model": I read it as the third item of my list (Mistral), said so, and deleted only
   that file after checking nothing referenced it. Hedged words ("maybe", "or something like that") are not a yes.
 
