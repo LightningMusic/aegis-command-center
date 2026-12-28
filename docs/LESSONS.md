@@ -68,6 +68,9 @@ Format: `date - what went wrong - what fixed it - rule`.
   failures and "NOT CLEAN" although the real files verified. One run per process, and confirm the intended files against an
   independent hash compare. `$home` is a read-only PowerShell variable: never use it as a path name. OneDrive placeholder
   files carry a reparse point and the copier skips them; copy those separately and check against known hashes.
+  All F: backup steps then passed (phones 586 GiB, image 523 GiB, dated C: 194 GiB; 0 mismatches). D: capped the copy at
+  about 36 MB/s, so size jobs by D:'s rate; the verify pass reads only F: and runs faster (60-270 MB/s), which leaves D:
+  free to other work. The queue-pause rule cost 6.7 h on the phones copy but only 17 s and 173 s on the two C: copies.
 - C: fell to 28.9 GB: two causes. The dip was the lab's three Acme VMs running (RAM-sized memory files plus differencing
   disks); it recovered to 50 GB when they stopped. The lasting 8 GB loss since the afternoon was other work: a 2.5 GB Aquila
   stick image, 2 GB of video work, a 1.3 GB download, 1.7 GB of Temp and restore-point growth. Method that found it: re-run
