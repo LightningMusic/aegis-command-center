@@ -61,6 +61,22 @@ Format: `date - what went wrong - what fixed it - rule`.
   snapshot exists") was wrong: a one-file test showed the space came back.
 - Rule: write the record after the step succeeds, and test a small case before stating what a bulk change will do.
 
+### 2026-12-28 - a C: cleanup list built on three claims that were wrong
+- A file scan adds up logical sizes, not space used: counted bytes (899.5 GiB) exceed the volume's used clusters (about 885
+  GiB; hardlinked WinSxS and sparse files count in full). A 12 GiB Aquila disk image was called "today's growth", then deleted,
+  and C: free rose by only about 1 GiB. Judge growth and savings by free space and a folder diff of two scans from the same
+  tool, never by apparent size, and say so when quoting a size for something that may be sparse.
+- "Stale" means the newest file inside, not the folder's date: the 7.8 GiB scratch folder looked untouched since 12-10, but
+  something in it was written at 01:43 today and it belongs to another session. Same for "duplicate": the lab's
+  `Windows_11_Eval.iso` on C: (8.2 GB, 12-23) is not the D: copy (5.4 GB, 2025); compare size before calling anything a copy.
+- Steam: most `appmanifest_*.acf` files have no `LastPlayed`. The real record is `userdata\<id>\config\localconfig.vdf`
+  (`LastPlayed`, `Playtime` in minutes, per appid). Uninstall only through Steam (saves live in userdata and the cloud).
+- A new restore point appeared at 00:29, hours after three were deleted (type ClientAccessible, SPP activity just before it,
+  `vssadmin list shadowstorage` cap 18.6 GB). Restore points come back; check `vssadmin list shadows` when C: free drifts.
+- The laptop pull averaged 1.7 MB/s over 9 hours (about 6 GiB/h), so 150 GiB is a day, not an evening; the ETA printed while
+  it chewed through small files was meaningless. Quote the average of the big files once they start.
+- A monitor started with `Start-Process` cannot wake me when it exits; use the harness's own background run.
+
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
   (68 files, 24.2 GiB, 0 mismatches, 8.6 min) and the kernel-dump move (four SHA-256s equal, C: original deleted only then).
