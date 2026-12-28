@@ -76,9 +76,13 @@ Format: `date - what went wrong - what fixed it - rule`.
 - The laptop pull averaged 1.7 MB/s over 9 hours (about 6 GiB/h), so 150 GiB is a day, not an evening; the ETA printed while
   it chewed through small files was meaningless. Quote the average of the big files once they start.
 - A monitor started with `Start-Process` cannot wake me when it exits; use the harness's own background run.
-- "Several Qwen models" was one model: read the GGUF header (`general.name`) and the Ollama manifests (shared blob digest)
-  before counting copies. `local-code:7b` is an alias of `qwen2.5-coder:7b` (same 4.36 GiB blob); DeepHat is a Qwen2.5-Coder
-  fine-tune; two files of equal size can still differ (R6Analyzer's Mistral v0.2 vs GPT4All's v0.1, 640 bytes apart). Search
+- I told the user "you have one Qwen model" after auditing C: only; D:\AI\ollama-models holds a 327 GiB Ollama store with
+  qwen3-coder-next, qwen3.6, an abliterated Huihui model and more. "Check all of them" means every drive: query the Aegis
+  index first (it costs no disk), then list only the folders it names, and say which drives were not covered. I had also
+  repeated "no D: scans" as the user's rule; it was only a carefulness note in my memory, and the user said it was never
+  a rule. Don't promote a caution to a rule. Read the GGUF header (`general.name`) and Ollama manifests (shared blob
+  digest) before counting copies. `local-code:7b` is an alias of `qwen2.5-coder:7b` (same 4.36 GiB blob); DeepHat is a
+  Qwen2.5-Coder fine-tune; same-size files can differ (R6Analyzer's Mistral v0.2 vs GPT4All's v0.1, 640 bytes apart). Search
   the user's own scripts for who uses a model before offering to delete it (Aider setup uses Ollama's `qwen2.5-coder:7b` and
   `deephat`; the log summarizer uses `qwen3.5:9b`). Epic's launcher has no command-line uninstall and was open, so a Fortnite
   removal needs a click or the user's OK to close it.
