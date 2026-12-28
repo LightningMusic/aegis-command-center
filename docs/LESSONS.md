@@ -78,6 +78,11 @@ Format: `date - what went wrong - what fixed it - rule`.
   while the user's rule is 30 GB; it later reported a low of 23.97 GB that never alerted and had no timestamp, so the
   cause could only be guessed (most likely the lab VMs shutting down at 22:02). Re-arm at 30 GB and write each new low
   with its time to a file.
+- The first Storport 554/557 (30 s IO) on C: since 12-16 came at 19:00:59 on 12-27, one minute after Windows Update
+  (wuauserv, failing Store-app updates with 0x80073D02) created two restore points at 19:00:10 and 19:00:21. Latency was
+  0.3 ms right after, with no NTFS, reset or disk errors. Map a Storport "Port = N" to a disk with
+  `Win32_DiskDrive.SCSIPort` (port 1 = the C: NVMe), and read Application-log VSS/System Restore ids 8231/8194 around any
+  C: stall. The Storport events are in `Microsoft-Windows-Storage-Storport/Operational`, not the System log.
 - Re-read the list immediately before an approved delete. The user approved deleting "three restore points, about 18 GB";
   Windows had pruned two on its own, one was left holding 6 GB, and free space rose only 1.3 GB. Delete by shadow ID, then
   report what actually changed instead of the promised number.
