@@ -71,6 +71,17 @@ Format: `date - what went wrong - what fixed it - rule`.
   All F: backup steps then passed (phones 586 GiB, image 523 GiB, dated C: 194 GiB; 0 mismatches). D: capped the copy at
   about 36 MB/s, so size jobs by D:'s rate; the verify pass reads only F: and runs faster (60-270 MB/s), which leaves D:
   free to other work. The queue-pause rule cost 6.7 h on the phones copy but only 17 s and 173 s on the two C: copies.
+- Laptop on the Devices page (tab "Other Computers", `core/device_inventory.py`): the laptop is scanned by a read-only
+  PowerShell script (`tools/laptop_inventory.ps1`) and its zip is imported; Aegis never touches the laptop. Taildrop
+  (`tailscale file cp`) works both ways, but the Windows client saves incoming files straight into Downloads, so
+  `tailscale file get` finds an empty inbox. The backup check matches big files by name and size against Aegis's own
+  index, which only covers drives Aegis has scanned (no F:, and the index is weeks old): "no copy found" means "not on an
+  indexed drive", so scan the backup drive first. Inventories made before 2026-12-27 round sizes to 0.01 GiB, so they match
+  by name within 6 MB only; the script now also writes exact bytes and `00_meta.json`.
+- Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
+  close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
+  file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that
+  swaps the DB object part-way through quietly reads the real device row instead of the scratch one.
 - C: fell to 28.9 GB: two causes. The dip was the lab's three Acme VMs running (RAM-sized memory files plus differencing
   disks); it recovered to 50 GB when they stopped. The lasting 8 GB loss since the afternoon was other work: a 2.5 GB Aquila
   stick image, 2 GB of video work, a 1.3 GB download, 1.7 GB of Temp and restore-point growth. Method that found it: re-run
