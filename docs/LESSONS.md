@@ -78,6 +78,18 @@ Format: `date - what went wrong - what fixed it - rule`.
   index, which only covers drives Aegis has scanned (no F:, and the index is weeks old): "no copy found" means "not on an
   indexed drive", so scan the backup drive first. Inventories made before 2026-12-27 round sizes to 0.01 GiB, so they match
   by name within 6 MB only; the script now also writes exact bytes and `00_meta.json`.
+- Laptop agent (`tools/laptop_agent/`: restricted command script, setup script, desktop client; tests in `tests/`). Facts that
+  cost time: Windows sshd lower-cases user names and config patterns, so `Match User`/`AllowUsers` patterns and
+  `sshd -T -C user=` must be lower case, and `?` stands for a space in the name. A throwaway sshd run by an admin (not
+  SYSTEM) accepts the key and then dies with "Unknown error [preauth]", so it cannot prove ForceCommand; running it as
+  SYSTEM needs a scheduled task or service, which needs the user's yes, so the setup script instead runs a loopback login
+  test through the live service (one-off key allowed only from 127.0.0.1, removed afterwards). Whether Windows sshd sets
+  `SSH_ORIGINAL_COMMAND` for a forced command could not be confirmed from docs, so the agent also reads one line from stdin
+  inside an SSH session. Config merges must keep their blank lines inside the BEGIN/END markers (or merging twice grows the
+  file) and must abort on a BEGIN without an END rather than drop the rest of the file. Never put `\r\n` inside a
+  double-quoted PowerShell string meant as a newline: it is literal text, and mine turned a comment line into one that
+  swallowed the `return` after it. This desktop already runs its own sshd (key-only, tailnet range only, two authorized
+  keys including the laptop's); a dry run of the laptop setup against it is safe and was proven to change nothing.
 - Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
   close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
   file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that
