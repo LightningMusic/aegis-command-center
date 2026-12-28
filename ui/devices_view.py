@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Optional
 from core.phone_backup_manager import PhoneBackupManager
 from ui.phone_backup_view import PhoneBackupView
+from ui.remote_device_view import RemoteDeviceView
+from core.device_inventory import REMOTE_DEVICE_TYPE
 from ui.thread_utils import stop_thread
 from core.config import ConfigManager
 from core.util import human_bytes
@@ -201,8 +203,13 @@ class DevicesView(QWidget):
         self.phone_backup_view = PhoneBackupView(self.phone_backup_manager)
         self.phone_backup_view.device_manager = self.device_manager
 
+        # Tab 3: other computers (the laptop), from read-only inventories
+        self.remote_view = RemoteDeviceView(self.device_manager)
+        self.remote_view.imported.connect(lambda _device_id: self.refresh_device_list(detect_phones=False))
+
         self.tabs.addTab(self.overview_tab, "Registered Devices")
         self.tabs.addTab(self.phone_backup_view, "Phone Backup & Restore")
+        self.tabs.addTab(self.remote_view, "Other Computers")
 
     def detect_devices(self):
         """Detect connected devices and phones in the background."""
@@ -297,6 +304,9 @@ class DevicesView(QWidget):
 
         rows = payload.get("devices") or []
         self.devices_table.setRowCount(len(rows))
+        self.remote_view.set_devices(
+            [e["device"] for e in rows if e["device"].get("device_type") == REMOTE_DEVICE_TYPE]
+        )
 
         for row, entry in enumerate(rows):
             device = entry["device"]
@@ -307,10 +317,21 @@ class DevicesView(QWidget):
             last_backup = device.get("last_backup", "Never")
             file_count = last_run.get("file_count", 0)
             total_size = last_run.get("size_bytes", 0)
+            is_remote = device_type == REMOTE_DEVICE_TYPE
+
+            if is_remote:
+                # Another computer: show its inventory date, file count and free space
+                # instead of backup history (Aegis can't back it up from here).
+                meta = self._remote_meta(device)
+                last_backup_text = "Inventory " + str(meta.get("scanned", ""))[:10] if meta.get("scanned") else "No inventory"
+                file_count = meta.get("files", 0)
+                total_size = meta.get("bytes", 0)
+            else:
+                last_backup_text = last_backup[:10] if last_backup else "Never"
 
             self.devices_table.setItem(row, 0, QTableWidgetItem(device_name))
             self.devices_table.setItem(row, 1, QTableWidgetItem(device_type))
-            self.devices_table.setItem(row, 2, QTableWidgetItem(last_backup[:10] if last_backup else "Never"))
+            self.devices_table.setItem(row, 2, QTableWidgetItem(last_backup_text))
             self.devices_table.setItem(row, 3, QTableWidgetItem(str(file_count)))
             self.devices_table.setItem(row, 4, QTableWidgetItem(self._format_bytes(total_size)))
 
@@ -318,11 +339,18 @@ class DevicesView(QWidget):
             actions_layout.setContentsMargins(0, 0, 0, 0)
             actions_layout.setSpacing(4)
 
-            backup_btn = QPushButton("Backup")
-            backup_btn.clicked.connect(
-                lambda checked, did=device.get("device_id"): self.backup_device(did)
-            )
-            actions_layout.addWidget(backup_btn)
+            if is_remote:
+                view_btn = QPushButton("View")
+                view_btn.clicked.connect(
+                    lambda checked, did=device.get("device_id"): self._show_remote(did)
+                )
+                actions_layout.addWidget(view_btn)
+            else:
+                backup_btn = QPushButton("Backup")
+                backup_btn.clicked.connect(
+                    lambda checked, did=device.get("device_id"): self.backup_device(did)
+                )
+                actions_layout.addWidget(backup_btn)
 
             rename_btn = QPushButton("Rename")
             rename_btn.clicked.connect(
@@ -404,6 +432,21 @@ class DevicesView(QWidget):
     def _cleanup_phone_detection_thread(self):
         self.phone_detection_thread = None
         self.phone_detection_worker = None
+
+    @staticmethod
+    def _remote_meta(device) -> dict:
+        """The inventory summary stored on a remote computer's device row."""
+        import json
+
+        try:
+            value = json.loads(device.get("metadata") or "{}")
+        except (TypeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def _show_remote(self, device_id):
+        self.tabs.setCurrentWidget(self.remote_view)
+        self.remote_view.select_device(device_id)
 
     def _thread_is_running(self, thread):
         if thread is None:
@@ -576,3 +619,6 @@ class DevicesView(QWidget):
         pbv = getattr(self, "phone_backup_view", None)
         if pbv is not None and hasattr(pbv, "shutdown"):
             pbv.shutdown()
+        rv = getattr(self, "remote_view", None)
+        if rv is not None:
+            rv.shutdown()

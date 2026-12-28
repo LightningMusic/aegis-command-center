@@ -36,6 +36,9 @@ aegis.db-wal
 *.db-shm
 *.db-wal
 
+# Imported inventories of other computers (they list real file paths)
+device_inventories/
+
 # Cached backup-drive index (rebuilt on demand)
 .backup_index_cache/
 

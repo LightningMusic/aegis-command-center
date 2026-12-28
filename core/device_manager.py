@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from datetime import datetime
@@ -75,7 +76,9 @@ class DeviceManager:
 
         Args:
             device_name: Human-readable name (e.g., "Desktop_PC", "iPhone_Elijah")
-            device_type: "pc", "phone", "external_drive"
+            device_type: "pc", "phone", "external_drive", or "remote_pc" (another
+                computer known only through an imported inventory, see
+                core/device_inventory.py)
             drive_letter: Windows drive letter (e.g., "C", "D")
             phone_os: "android" or "ios" if device_type is "phone"
 
@@ -144,6 +147,29 @@ class DeviceManager:
             (device_type,),
         )
         return [self._row_to_device_dict(row) for row in results]
+
+    def get_metadata(self, device_id: str) -> Dict:
+        """The device's metadata column as a dict ({} when empty or not JSON)."""
+        rows = self.db.fetchall(
+            "SELECT metadata FROM devices WHERE device_id = ?",
+            (device_id,),
+        )
+        if not rows or not rows[0][0]:
+            return {}
+        try:
+            value = json.loads(rows[0][0])
+        except (TypeError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def set_metadata(self, device_id: str, metadata: Dict) -> None:
+        """Store *metadata* (merged over what is there) as JSON on the device."""
+        merged = self.get_metadata(device_id)
+        merged.update(metadata)
+        self.db.execute(
+            "UPDATE devices SET metadata = ? WHERE device_id = ?",
+            (json.dumps(merged), device_id),
+        )
 
     def rename_device(self, device_id: str, new_name: str) -> bool:
         """Rename a registered device."""
