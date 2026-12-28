@@ -108,6 +108,24 @@ Format: `date - what went wrong - what fixed it - rule`.
   laptop's Wi-Fi and the tailnet is fragile; the nightly task is not affected (it runs locally), but anything long that the
   desktop starts should be started detached on the laptop and polled afterwards, and a dropped session is not a failed job:
   look at `status`, `log` and Downloads before re-running.
+- Agent v2 (12-28): `read` (raw byte ranges), `tree`, `stat`, `scan` (starts the existing nightly task, so a long job runs under
+  Task Scheduler and survives a dropped SSH session) and `update <n>`. The user asked to be hands-off, so updates are pushed
+  by `tools/laptop_agent/push_update.ps1` instead of re-running setup. That is a real trade-off and it is written down: a
+  signed update lets whoever holds BOTH the SSH key and the separate update-signing key (both on the desktop, ~/.ssh) run new
+  code on the laptop. Safeguards: ssh-keygen -Y signatures (namespace aegis-agent-update, key list written by setup), only
+  three exact file names in the zip, ASCII-only scripts that parse, version must be newer, smoke test then automatic rollback,
+  old files kept in `backup\`, and nothing an update can touch changes sshd, the firewall, the key or the task.
+- Copying big files from the laptop: `pull_from_laptop.ps1` reads 256 MB ranges, resumes a `.part`, checks the source did not
+  change, has the laptop SHA-256 the whole file, re-reads the copy uncached on the desktop and only then renames it. Tested
+  against a local agent for multi-chunk, zero-byte, resume, and a corrupted partial. A zero-byte file never enters the read
+  loop, so it had no `.part` to hash: edge cases at size 0 need their own test.
+- Re-running a setup script must not rewrite history: the state note saying "sshd was not here before" was about to be replaced by
+  "it is here" on the second run (after the Windows restart finished the install), which would have made `-Uninstall` leave a
+  default-configured sshd running with its open firewall rule. The first observation is now kept, and an install newer than
+  the agent folder counts as ours. Found by reading the code path, not by a test, so it got tests afterwards.
+- Test-harness pitfalls (PowerShell 7 driving 5.1): a Windows PowerShell child launched from pwsh inherits PSModulePath and then
+  cannot find Get-FileHash; a hashtable cannot be passed on a child command line (use environment variables); Set-Content
+  adds a newline, so "5 byte" fixtures are 7; ssh-keygen prints progress on stderr, which `Stop` turns into an error.
 - Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
   close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
   file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that

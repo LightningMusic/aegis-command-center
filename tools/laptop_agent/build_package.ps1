@@ -7,7 +7,10 @@
 
       powershell -File tools\laptop_agent\build_package.ps1 -OutDir D:\Reports\laptop-inventory\agent-package
 #>
-param([Parameter(Mandatory)][string]$OutDir)
+param(
+    [Parameter(Mandatory)][string]$OutDir,
+    [string]$AgentFileName = 'aegis_agent.ps1'   # the name the agent travels under, e.g. aegis_agent_v2.ps1
+)
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
 $inv = Join-Path $src '..\laptop_inventory.ps1' | Resolve-Path | Select-Object -ExpandProperty Path
@@ -15,14 +18,14 @@ if (Test-Path -LiteralPath $OutDir) {
     if (Get-ChildItem -LiteralPath $OutDir -Force | Select-Object -First 1) { throw "OutDir $OutDir is not empty; choose a new folder." }
 } else { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
 
-Copy-Item -LiteralPath (Join-Path $src 'aegis_agent.ps1') -Destination (Join-Path $OutDir 'aegis_agent.ps1')
+Copy-Item -LiteralPath (Join-Path $src 'aegis_agent.ps1') -Destination (Join-Path $OutDir $AgentFileName)
 Copy-Item -LiteralPath $inv -Destination (Join-Path $OutDir 'aegis_inventory.ps1')
-$ha = (Get-FileHash -LiteralPath (Join-Path $OutDir 'aegis_agent.ps1') -Algorithm SHA256).Hash
+$ha = (Get-FileHash -LiteralPath (Join-Path $OutDir $AgentFileName) -Algorithm SHA256).Hash
 $hi = (Get-FileHash -LiteralPath (Join-Path $OutDir 'aegis_inventory.ps1') -Algorithm SHA256).Hash
 
 $setup = [IO.File]::ReadAllText((Join-Path $src 'aegis_agent_setup.ps1'))
-if (-not $setup.Contains('@@AGENT_SHA256@@') -or -not $setup.Contains('@@INVENTORY_SHA256@@')) { throw 'The setup template has no checksum placeholders.' }
-$setup = $setup.Replace('@@AGENT_SHA256@@', $ha).Replace('@@INVENTORY_SHA256@@', $hi)
+if (-not $setup.Contains('@@AGENT_FILE@@') -or -not $setup.Contains('@@AGENT_SHA256@@') -or -not $setup.Contains('@@INVENTORY_SHA256@@')) { throw 'The setup template has no checksum placeholders.' }
+$setup = $setup.Replace('@@AGENT_FILE@@', $AgentFileName).Replace('@@AGENT_SHA256@@', $ha).Replace('@@INVENTORY_SHA256@@', $hi)
 [IO.File]::WriteAllText((Join-Path $OutDir 'aegis_agent_setup.ps1'), $setup, (New-Object System.Text.UTF8Encoding($false)))
 $hs = (Get-FileHash -LiteralPath (Join-Path $OutDir 'aegis_agent_setup.ps1') -Algorithm SHA256).Hash
 
@@ -32,5 +35,5 @@ foreach ($f in Get-ChildItem -LiteralPath $OutDir -File) {
 }
 Write-Host ('package: ' + $OutDir)
 Write-Host ('aegis_agent_setup.ps1  ' + $hs)
-Write-Host ('aegis_agent.ps1        ' + $ha)
+Write-Host ($AgentFileName.PadRight(22) + ' ' + $ha)
 Write-Host ('aegis_inventory.ps1    ' + $hi)

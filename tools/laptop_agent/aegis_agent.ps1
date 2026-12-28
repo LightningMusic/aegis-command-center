@@ -6,9 +6,11 @@
   arguments and checked here. It is never
   handed to a shell, never evaluated, and never used to build a command line, so there is nothing to "inject" into.
 
-  What it can do (version 1): ping, status, ls <folder>, hash <file>, send <file>, inventory [send], log [n], help.
-  Everything is READ-ONLY on your files. The only things it writes are its own log and its own inventory output under
-  C:\ProgramData\AegisAgent. There is deliberately no verb that deletes, moves, renames or edits your files.
+  What it can do (version 2): ping, status, ls, tree, stat, hash, read, send, inventory, scan, update, log, help.
+  Everything is READ-ONLY on your files. The only things it writes are its own log, its own inventory output, and (for 'update')
+  its own program files under C:\ProgramData\AegisAgent. There is deliberately no verb that deletes, moves, renames or edits
+  your files. 'read' returns raw bytes of a file in chunks (for a verified copy to the desktop). 'update <n>' installs a new
+  version of THIS agent only if the desktop's separate signing key signed it (see Install-AgentUpdate).
 
   Refused on purpose: relative paths, "..", wildcards, alternate data streams, links, OneDrive online-only placeholders
   (reading them would download them), and a deny list of credential and browser-profile locations.
@@ -23,7 +25,7 @@ Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
 
-$AgentVersion = '1'
+$AgentVersion = '2'
 # the folder this script lives in (C:\ProgramData\AegisAgent once installed); AEGIS_AGENT_HOME overrides it for tests
 $AgentHome = if ($env:AEGIS_AGENT_HOME) { $env:AEGIS_AGENT_HOME } else { $PSScriptRoot }
 $LogFile = Join-Path $AgentHome 'logs\agent.log'
@@ -31,6 +33,11 @@ $OutRoot = Join-Path $AgentHome 'out'
 $LockFile = Join-Path $OutRoot 'inventory.lock'
 $InventoryScript = Join-Path $AgentHome 'aegis_inventory.ps1'
 $HashesFile = Join-Path $AgentHome 'hashes.json'
+$SignersFile = Join-Path $AgentHome 'allowed_signers'
+$StagingDir = Join-Path $AgentHome 'staging'
+$BackupDir = Join-Path $AgentHome 'backup'
+$TaskName = 'Aegis nightly inventory'
+$ReadMaxBytes = 1073741824   # one 'read' call returns at most 1 GiB
 $TailscaleExe = 'C:\Program Files\Tailscale\tailscale.exe'
 $MaxCommandChars = 1000
 $LsDefault = 500
@@ -104,6 +111,14 @@ function Split-AgentCommand([string]$text) {
     return , $tokens.ToArray()
 }
 
+# True when a full path is in a deny-listed location or has a deny-listed file name.
+function Test-DenyListed([string]$full) {
+    $low = $full.ToLowerInvariant()
+    foreach ($frag in $DenyFragments) { if ($low.Contains($frag)) { return $true } }
+    if ([System.IO.Path]::GetFileName($low) -match $DenyNamePattern) { return $true }
+    return $false
+}
+
 # Validate and normalise a path argument. Returns the full path. Throws REFUSED on anything unusual.
 function Resolve-AgentPath([string]$p) {
     if ([string]::IsNullOrWhiteSpace($p)) { Refuse 'a path is required' }
@@ -117,11 +132,7 @@ function Resolve-AgentPath([string]$p) {
     }
     $full = [System.IO.Path]::GetFullPath($p).TrimEnd('\')
     if ($full.Length -lt 3) { $full = $full + '\' }
-    $low = $full.ToLowerInvariant()
-    foreach ($frag in $DenyFragments) {
-        if ($low.Contains($frag)) { Refuse 'that location is on the deny list' }
-    }
-    if ([System.IO.Path]::GetFileName($low) -match $DenyNamePattern) { Refuse 'that file name is on the deny list' }
+    if (Test-DenyListed $full) { Refuse 'that location is on the deny list' }
     # no links anywhere on the way to it (a link could point into the deny list)
     $parts = $full.Substring(3).Split('\') | Where-Object { $_ }
     $walk = $full.Substring(0, 3)
@@ -158,6 +169,113 @@ function Send-ToDesktop([string]$fullPath) {
     return ($out -join ' ')
 }
 
+# ---- signed self-update -------------------------------------------------------------------------------------------
+# The desktop Taildrops two files into this user's Downloads: aegis_update_v<N>.zip and aegis_update_v<N>.zip.sig (an SSH
+# signature made with a key that only the desktop holds; its public half was installed by the setup script in
+# allowed_signers). Nothing is installed unless the signature is good, the zip holds only the three allowed file names,
+# every script is plain ASCII and parses, and the new agent answers ping. Any failure restores the old files.
+function Install-AgentUpdate([string]$verArg) {
+    if ($verArg -notmatch '^\d{1,4}$') { Refuse 'usage: update <version number>' }
+    $new = [int]$verArg
+    if ($new -le [int]$AgentVersion) { Refuse ('version ' + $new + ' is not newer than the installed version ' + $AgentVersion) }
+    if (-not (Test-Path -LiteralPath $SignersFile)) { throw 'allowed_signers is missing: updates are not set up on this computer' }
+    $dl = Join-Path $env:USERPROFILE 'Downloads'
+    $zipSrc = Join-Path $dl ('aegis_update_v' + $new + '.zip')
+    $sigSrc = $zipSrc + '.sig'
+    foreach ($f in @($zipSrc, $sigSrc)) { if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { Refuse ('not found in Downloads: ' + (Split-Path -Leaf $f)) } }
+    if ((Get-Item -LiteralPath $zipSrc).Length -gt 2MB -or (Get-Item -LiteralPath $sigSrc).Length -gt 8KB) { Refuse 'the update files are larger than expected' }
+
+    # work on a private copy so nothing can change between the check and the install
+    if (Test-Path -LiteralPath $StagingDir) { Remove-Item -LiteralPath $StagingDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
+    $zip = Join-Path $StagingDir 'update.zip'
+    $sig = Join-Path $StagingDir 'update.zip.sig'
+    Copy-Item -LiteralPath $zipSrc -Destination $zip
+    Copy-Item -LiteralPath $sigSrc -Destination $sig
+
+    $kg = Join-Path $env:windir 'System32\OpenSSH\ssh-keygen.exe'
+    $vout = Join-Path $StagingDir 'verify.out'
+    $verr = Join-Path $StagingDir 'verify.err'
+    $p = Start-Process -FilePath $kg -ArgumentList @('-Y', 'verify', '-f', ('"' + $SignersFile + '"'), '-I', 'aegis-update', '-n', 'aegis-agent-update', '-s', ('"' + $sig + '"')) `
+        -RedirectStandardInput $zip -RedirectStandardOutput $vout -RedirectStandardError $verr -Wait -PassThru -NoNewWindow
+    if ($p.ExitCode -ne 0) { throw ('the signature check failed, nothing was installed: ' + ((Get-Content -LiteralPath $vout, $verr -ErrorAction SilentlyContinue) -join ' ')) }
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $allowed = @('manifest.json', 'aegis_agent.ps1', 'aegis_inventory.ps1')
+    $newDir = Join-Path $StagingDir 'new'
+    New-Item -ItemType Directory -Force -Path $newDir | Out-Null
+    $za = [System.IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        foreach ($e in $za.Entries) {
+            if ($allowed -cnotcontains $e.FullName) { Refuse ('the update contains a file that is not allowed: ' + $e.FullName) }
+            if ($e.Length -gt 1MB) { Refuse ('too large: ' + $e.FullName) }
+            $in = $e.Open()
+            try {
+                $buf = New-Object byte[] ([int]$e.Length)
+                $got = 0
+                while ($got -lt $buf.Length) { $n = $in.Read($buf, $got, $buf.Length - $got); if ($n -le 0) { break }; $got += $n }
+                [System.IO.File]::WriteAllBytes((Join-Path $newDir $e.FullName), $buf)
+            } finally { $in.Dispose() }
+        }
+    } finally { $za.Dispose() }
+
+    $manPath = Join-Path $newDir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $manPath)) { Refuse 'the update has no manifest.json' }
+    $man = Get-Content -LiteralPath $manPath -Raw | ConvertFrom-Json
+    if ([int]$man.version -ne $new) { Refuse 'the version inside the update does not match its name' }
+    $names = @('aegis_agent.ps1', 'aegis_inventory.ps1') | Where-Object { Test-Path -LiteralPath (Join-Path $newDir $_) }
+    if (@($names).Count -eq 0) { Refuse 'the update contains no scripts' }
+    foreach ($n in $names) {
+        $path = Join-Path $newDir $n
+        $got = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        $want = $null
+        try { $want = [string]$man.files.$n } catch {}
+        if (-not $want -or $got -ne $want.ToUpperInvariant()) { Refuse ('checksum in the manifest does not match ' + $n) }
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        if (@($bytes | Where-Object { $_ -gt 127 }).Count -gt 0) { Refuse ($n + ' contains non-ASCII characters') }
+        $errs = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errs)
+        if (@($errs).Count -gt 0) { Refuse ($n + ' does not parse: ' + $errs[0].Message) }
+    }
+    if ($names -contains 'aegis_agent.ps1') {
+        $text = [System.IO.File]::ReadAllText((Join-Path $newDir 'aegis_agent.ps1'))
+        if ($text -notmatch ("(?m)^\`$AgentVersion = '" + $new + "'\s*$")) { Refuse 'the new agent does not declare the version in its name' }
+    }
+
+    # back up, install, smoke-test, roll back on any failure
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $bk = Join-Path $BackupDir ('v' + $AgentVersion + '-' + $stamp)
+    New-Item -ItemType Directory -Force -Path $bk | Out-Null
+    foreach ($n in @('aegis_agent.ps1', 'aegis_inventory.ps1', 'hashes.json')) {
+        $cur = Join-Path $AgentHome $n
+        if (Test-Path -LiteralPath $cur) { Copy-Item -LiteralPath $cur -Destination (Join-Path $bk $n) -Force }
+    }
+    $ok = $false
+    try {
+        foreach ($n in $names) {
+            $tmp = Join-Path $AgentHome ($n + '.new')
+            Copy-Item -LiteralPath (Join-Path $newDir $n) -Destination $tmp -Force
+            Move-Item -LiteralPath $tmp -Destination (Join-Path $AgentHome $n) -Force
+        }
+        $h = @{ agent_sha256 = (Get-FileHash -LiteralPath (Join-Path $AgentHome 'aegis_agent.ps1') -Algorithm SHA256).Hash; inventory_sha256 = (Get-FileHash -LiteralPath (Join-Path $AgentHome 'aegis_inventory.ps1') -Algorithm SHA256).Hash }
+        ($h | ConvertTo-Json) | Set-Content -LiteralPath $HashesFile -Encoding ASCII
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $smoke = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $AgentHome 'aegis_agent.ps1') -Run 'ping' 2>&1 | ForEach-Object { "$_" } } finally { $ErrorActionPreference = $prev }
+        if (($smoke -join ' ') -match ('ok agent=' + $new + ' ')) { $ok = $true } else { throw ('the new agent did not answer ping: ' + ($smoke -join ' ')) }
+    } catch {
+        foreach ($n in @('aegis_agent.ps1', 'aegis_inventory.ps1', 'hashes.json')) {
+            $old = Join-Path $bk $n
+            if (Test-Path -LiteralPath $old) { Copy-Item -LiteralPath $old -Destination (Join-Path $AgentHome $n) -Force }
+        }
+        throw ('update failed and was rolled back: ' + $_.Exception.Message)
+    }
+    # the two update files were ours and are now consumed: remove exactly those from Downloads
+    Remove-Item -LiteralPath $zipSrc, $sigSrc -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+    'updated from version {0} to version {1}; previous files kept in {2}' -f $AgentVersion, $new, $bk
+}
+
 function Invoke-Verb([string]$verb, [string[]]$a) {
     switch ($verb) {
         'ping' {
@@ -166,7 +284,7 @@ function Invoke-Verb([string]$verb, [string[]]$a) {
         }
         'help' {
             if ($a.Count -gt 0) { Refuse 'help takes no arguments' }
-            'aegis agent v' + $AgentVersion + '. verbs: ping | status | ls <folder> [max] | hash <file> | send <file> | inventory [send] | log [n] | help'
+            'aegis agent v' + $AgentVersion + '. verbs: ping | status | ls <folder> [max] | tree <folder> [max] | stat <file> | hash <file> | read <file> <offset> <length> | send <file> | inventory [send] | scan | update <n> | log [n] | help'
             'read-only on your files; paths must be absolute; no wildcards, links or deny-listed locations'
         }
         'status' {
@@ -179,6 +297,11 @@ function Invoke-Verb([string]$verb, [string[]]$a) {
             $newest = $null
             if (Test-Path -LiteralPath $OutRoot) { $newest = Get-ChildItem -LiteralPath $OutRoot -Filter '*.zip' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 }
             if ($newest) { 'last_inventory={0} size_bytes={1}' -f $newest.LastWriteTime.ToString('s'), $newest.Length } else { 'last_inventory=none' }
+            $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+            if ($task) {
+                $info = $task | Get-ScheduledTaskInfo
+                'inventory_task={0} last_run={1} last_result={2}' -f $task.State, $info.LastRunTime.ToString('s'), $info.LastTaskResult
+            } else { 'inventory_task=none' }
             'agent_version=' + $AgentVersion
         }
         'ls' {
@@ -200,6 +323,82 @@ function Invoke-Verb([string]$verb, [string[]]$a) {
                 if (-not $_.PSIsContainer) { $size = $_.Length }
                 '{0}{1}{2}{1}{3}{1}{4}' -f $kind, "`t", $size, $_.LastWriteTime.ToString('s'), $_.Name
             }
+        }
+        'stat' {
+            if ($a.Count -ne 1) { Refuse 'usage: stat <file>' }
+            $item = Get-RegularFile $a[0]
+            'size={0} mtime={1} utc_ticks={2} attrs={3} path={4}' -f $item.Length, $item.LastWriteTime.ToString('s'), $item.LastWriteTimeUtc.Ticks, [int]$item.Attributes, $item.FullName
+        }
+        'tree' {
+            if ($a.Count -lt 1 -or $a.Count -gt 2) { Refuse 'usage: tree <folder> [max]' }
+            $max = 5000
+            if ($a.Count -eq 2) {
+                if ($a[1] -notmatch '^\d{1,5}$') { Refuse 'max must be a number' }
+                $max = [int]$a[1]
+                if ($max -lt 1 -or $max -gt 50000) { Refuse 'max must be 1..50000' }
+            }
+            $root = Resolve-AgentPath $a[0]
+            if (-not (Test-Path -LiteralPath $root -PathType Container)) { Refuse 'not a folder' }
+            $rootLen = $root.TrimEnd('\').Length + 1
+            $rows = New-Object System.Collections.Generic.List[string]
+            $stack = New-Object System.Collections.Generic.Stack[string]
+            $stack.Push($root)
+            $truncated = $false
+            while ($stack.Count -gt 0 -and -not $truncated) {
+                $dir = $stack.Pop()
+                foreach ($e in @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)) {
+                    if ($rows.Count -ge $max) { $truncated = $true; break }
+                    $attr = [int]$e.Attributes
+                    $rel = $e.FullName.Substring($rootLen)
+                    if (Test-DenyListed $e.FullName) { continue }
+                    if ($attr -band 0x400) { $rows.Add(('l' + "`t" + '' + "`t" + $e.LastWriteTime.ToString('s') + "`t" + $rel)); continue }
+                    if ($e.PSIsContainer) { $rows.Add(('d' + "`t" + '' + "`t" + $e.LastWriteTime.ToString('s') + "`t" + $rel)); $stack.Push($e.FullName); continue }
+                    $kind = 'f'
+                    if ($attr -band (0x400000 -bor 0x40000 -bor 0x1000)) { $kind = 'o' }   # online-only placeholder: not readable here
+                    $rows.Add(($kind + "`t" + $e.Length + "`t" + $e.LastWriteTime.ToString('s') + "`t" + $rel))
+                }
+            }
+            $rows | Sort-Object
+            if ($truncated) { 'TRUNCATED at ' + $max + ' entries' }
+        }
+        'read' {
+            if ($a.Count -ne 3) { Refuse 'usage: read <file> <offset> <length>' }
+            if ($a[1] -notmatch '^\d{1,15}$' -or $a[2] -notmatch '^\d{1,10}$') { Refuse 'offset and length must be numbers' }
+            $offset = [long]$a[1]
+            $length = [long]$a[2]
+            if ($length -lt 1 -or $length -gt $ReadMaxBytes) { Refuse ('length must be 1..' + $ReadMaxBytes) }
+            $item = Get-RegularFile $a[0]
+            if ($offset -gt $item.Length) { Refuse 'offset is past the end of the file' }
+            # raw bytes on stdout, nothing else: the caller counts them and checks the whole file with 'hash'
+            $fs = New-Object System.IO.FileStream($item.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete), 1048576, [System.IO.FileOptions]::SequentialScan)
+            try {
+                [void]$fs.Seek($offset, [System.IO.SeekOrigin]::Begin)
+                $out = [Console]::OpenStandardOutput()
+                $buf = New-Object byte[] 1048576
+                $left = $length
+                while ($left -gt 0) {
+                    $want = [int][Math]::Min([long]$buf.Length, $left)
+                    $n = $fs.Read($buf, 0, $want)
+                    if ($n -le 0) { break }
+                    $out.Write($buf, 0, $n)
+                    $left -= $n
+                }
+                $out.Flush()
+            } finally { $fs.Dispose() }
+        }
+        'scan' {
+            if ($a.Count -gt 0) { Refuse 'scan takes no arguments' }
+            $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+            if (-not $task) { Refuse 'the nightly inventory task is not installed on this computer' }
+            if ($task.State -eq 'Running') { 'inventory is already running' }
+            else {
+                Start-ScheduledTask -TaskName $TaskName
+                'started the inventory in the background (it sends the zip to the desktop when done); check with: status'
+            }
+        }
+        'update' {
+            if ($a.Count -ne 1) { Refuse 'usage: update <version number>' }
+            Install-AgentUpdate $a[0]
         }
         'hash' {
             if ($a.Count -ne 1) { Refuse 'usage: hash <file>' }

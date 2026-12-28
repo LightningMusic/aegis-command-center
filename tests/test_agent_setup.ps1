@@ -30,6 +30,45 @@ Ok 'authorized_keys refuses a bad address' (Throws { New-AuthorizedKeysText '100
 Ok 'authorized_keys refuses a key with options in it' (Throws { New-AuthorizedKeysText '100.118.134.115' ('command="x" ' + $key) })
 Ok 'the public key in the script matches the desktop key file' ($PublicKey -eq (Get-Content "$env:USERPROFILE\.ssh\aegis_laptop_ed25519.pub" -Raw).Trim())
 
+$signPubFile = Join-Path $env:USERPROFILE '.ssh\aegis_update_signing_ed25519'
+Ok 'the update-signing key in the script matches the desktop key file' ($SigningPublicKey -eq (Get-Content ($signPubFile + '.pub') -Raw).Trim())
+$signers = New-AllowedSignersText $SigningPublicKey
+Ok 'allowed_signers text: principal, namespace restriction, key' ($signers -match '^aegis-update namespaces="aegis-agent-update" ssh-ed25519 \S+\r\n$')
+Ok 'allowed_signers refuses a key of another type' (Throws { New-AllowedSignersText 'ssh-rsa AAAAB3Nza x' })
+Ok 'allowed_signers refuses options smuggled into the key' (Throws { New-AllowedSignersText ('command="x" ' + $SigningPublicKey) })
+
+Write-Host 'signature round trip with the production signing key'
+$sdir = Join-Path ([IO.Path]::GetTempPath()) ('aegis_sig_test_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $sdir | Out-Null
+$kgen = Join-Path $env:windir 'System32\OpenSSH\ssh-keygen.exe'
+$payload = Join-Path $sdir 'payload.bin'
+[IO.File]::WriteAllBytes($payload, [byte[]](1..200))
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+& $kgen -Y sign -f $signPubFile -n aegis-agent-update $payload 2>&1 | Out-Null
+$ErrorActionPreference = $prevEap
+[IO.File]::WriteAllText((Join-Path $sdir 'allowed_signers'), $signers, (New-Object System.Text.UTF8Encoding($false)))
+function Verify-Sig([string]$file, [string]$ns) {
+    $p = Start-Process -FilePath $kgen -ArgumentList @('-Y', 'verify', '-f', ('"' + (Join-Path $sdir 'allowed_signers') + '"'), '-I', 'aegis-update', '-n', $ns, '-s', ('"' + $file + '.sig"')) -RedirectStandardInput $file -RedirectStandardOutput (Join-Path $sdir 'o.txt') -RedirectStandardError (Join-Path $sdir 'e.txt') -Wait -PassThru -NoNewWindow
+    return $p.ExitCode
+}
+Ok 'a package signed with the production key verifies against the laptop signer list' ((Verify-Sig $payload 'aegis-agent-update') -eq 0)
+Ok 'the same signature is rejected under another namespace' ((Verify-Sig $payload 'something-else') -ne 0)
+$payload2 = Join-Path $sdir 'tampered.bin'
+Copy-Item $payload $payload2; Copy-Item ($payload + '.sig') ($payload2 + '.sig')
+$bb = [IO.File]::ReadAllBytes($payload2); $bb[10] = $bb[10] -bxor 1; [IO.File]::WriteAllBytes($payload2, $bb)
+Ok 'a tampered file is rejected' ((Verify-Sig $payload2 'aegis-agent-update') -ne 0)
+Remove-Item $sdir -Recurse -Force -ErrorAction SilentlyContinue
+
+Write-Host 'setup history (what -Uninstall may switch off)'
+$t0 = [datetime]'2026-12-27T22:00:00'; $t1 = [datetime]'2026-12-27T23:30:00'
+$oldFalse = [pscustomobject]@{ sshd_existed_before = $false }
+$oldTrue = [pscustomobject]@{ sshd_existed_before = $true }
+Ok 'first run, sshd already there: it was not ours' ((Resolve-SshdExistedBefore $true $null $null $null) -eq $true)
+Ok 'first run, no sshd: not there before' ((Resolve-SshdExistedBefore $false $null $null $null) -eq $false)
+Ok 're-run keeps the first observation even though sshd exists now' ((Resolve-SshdExistedBefore $true $oldFalse $t0 $t1) -eq $false)
+Ok 'old note says "was there" but OpenSSH was installed after the agent folder was made: it is ours' ((Resolve-SshdExistedBefore $true $oldTrue $t1 $t0) -eq $false)
+Ok 'old note says "was there" and OpenSSH is older than the agent folder: it was the owner''s' ((Resolve-SshdExistedBefore $true $oldTrue $t0 $t1) -eq $true)
+
 Write-Host 'sshd_config merge'
 $bases = @{
     'Windows default' = [IO.File]::ReadAllText((Join-Path $env:windir 'System32\OpenSSH\sshd_config_default'))
@@ -68,7 +107,7 @@ foreach ($name in $bases.Keys) {
 
 Write-Host 'dry run changes nothing'
 $pkg = Join-Path $tmpDir 'package'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool 'build_package.ps1') -OutDir $pkg | Out-Null
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool 'build_package.ps1') -OutDir $pkg -AgentFileName aegis_agent_v2.ps1 | Out-Null
 Ok 'package built with checksums filled in' ((Get-Content (Join-Path $pkg 'aegis_agent_setup.ps1') -Raw) -notmatch '@@AGENT_SHA256@@')
 
 function Snapshot {
@@ -102,9 +141,9 @@ Write-Host '  --- dry run output (for reading) ---'
 $out | ForEach-Object { Write-Host ('  | ' + $_) }
 
 Write-Host 'checksum guard'
-Add-Content -LiteralPath (Join-Path $pkg 'aegis_agent.ps1') -Value '# tampered' -Encoding ASCII
+Add-Content -LiteralPath (Join-Path $pkg 'aegis_agent_v2.ps1') -Value '# tampered' -Encoding ASCII
 $out2 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkg 'aegis_agent_setup.ps1') -DryRun 2>&1 | ForEach-Object { "$_" }
-Ok 'a modified aegis_agent.ps1 stops the setup' (($LASTEXITCODE -eq 1) -and (($out2 -join "`n") -match 'does not match the checksum'))
+Ok 'a modified agent file stops the setup' (($LASTEXITCODE -eq 1) -and (($out2 -join "`n") -match 'does not match the checksum'))
 $out3 = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $tool 'aegis_agent_setup.ps1') -DryRun 2>&1 | ForEach-Object { "$_" }
 Ok 'the unbuilt template refuses to run' (($LASTEXITCODE -eq 1) -and (($out3 -join "`n") -match 'no checksum'))
 

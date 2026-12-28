@@ -52,7 +52,7 @@ function Check([string]$name, [string]$cmd, [int]$code, [string]$contains = '', 
 }
 
 Write-Host 'allowed verbs'
-Check 'ping' 'ping' 0 'ok agent=1'
+Check 'ping' 'ping' 0 'ok agent=2'
 Check 'help' 'help' 0 'verbs:'
 Check 'status' 'status' 0 'disk C:'
 Check 'ls a folder' ('ls ' + (Q $data)) 0 'a.txt'
@@ -65,7 +65,7 @@ Check 'log' 'log 5' 0 'verb=inventory'
 
 Write-Host 'the local -Run entry (used only by the nightly task)'
 $r = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $agent -Run 'ping' 2>&1 | ForEach-Object { "$_" }
-if ($LASTEXITCODE -eq 0 -and ($r -join '').Contains('ok agent=1')) { $script:pass++; Write-Host '  ok    -Run ping' } else { $script:fail++; Write-Host ('  FAIL  -Run ping: ' + ($r -join ' | ')) }
+if ($LASTEXITCODE -eq 0 -and ($r -join '').Contains('ok agent=2')) { $script:pass++; Write-Host '  ok    -Run ping' } else { $script:fail++; Write-Host ('  FAIL  -Run ping: ' + ($r -join ' | ')) }
 
 Write-Host 'the stdin fallback (only inside an SSH session)'
 function Run-Stdin([string]$line, [bool]$inSsh) {
@@ -77,7 +77,7 @@ function Run-Stdin([string]$line, [bool]$inSsh) {
     return [pscustomobject]@{ Code = $code; Out = ($out -join "`n") }
 }
 $r = Run-Stdin 'ping' $true
-if ($r.Code -eq 0 -and $r.Out.Contains('ok agent=1')) { $script:pass++; Write-Host '  ok    ping on stdin inside an SSH session' } else { $script:fail++; Write-Host ('  FAIL  ping on stdin: ' + $r.Out) }
+if ($r.Code -eq 0 -and $r.Out.Contains('ok agent=2')) { $script:pass++; Write-Host '  ok    ping on stdin inside an SSH session' } else { $script:fail++; Write-Host ('  FAIL  ping on stdin: ' + $r.Out) }
 $r = Run-Stdin 'whoami' $true
 if ($r.Code -eq 3) { $script:pass++; Write-Host '  ok    an unknown verb on stdin is refused' } else { $script:fail++; Write-Host ('  FAIL  whoami on stdin: [' + $r.Code + '] ' + $r.Out) }
 $r = Run-Stdin ('ls ' + (Q (Join-Path $data 'sub dir'))) $true

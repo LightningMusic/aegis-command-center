@@ -2,14 +2,20 @@
   aegis_agent_setup.ps1 - ONE-TIME setup, run on the LAPTOP, as Administrator.
 
   WHAT THIS DOES (read it all before you run it; "-DryRun" shows each step and changes nothing):
-    1. Copies two scripts into C:\ProgramData\AegisAgent (aegis_agent.ps1 and aegis_inventory.ps1, which must sit next to
-       this file) after checking their SHA-256 against the values written inside this file.
+    1. Copies two scripts into C:\ProgramData\AegisAgent (the agent and the inventory script, which must sit next to this
+       file) after checking their SHA-256 against the values written inside this file.
     2. Installs the Windows "OpenSSH Server" feature if it is missing, and turns on the sshd service (starts with Windows).
     3. Authorises ONE key, the Aegis desktop's, and nothing else:
          - key only (passwords are turned off), only for your user, only from the desktop's Tailscale address;
          - whatever the desktop types, sshd always runs C:\ProgramData\AegisAgent\aegis_agent.ps1 instead
-           (ForceCommand). That script only knows: ping, status, ls, hash, send, inventory, log, help. It cannot delete,
-           move or change any of your files. No shell, no terminal, no port forwarding, no file-transfer subsystem.
+           (ForceCommand). That script only knows: ping, status, ls, tree, stat, hash, read, send, inventory, scan, update,
+           log, help. It cannot delete, move or change any of your files. No shell, no terminal, no port forwarding, no
+           file-transfer subsystem.
+         - 'update' can replace the agent's own two scripts, but only from a package signed by a SEPARATE key that only the
+           desktop holds (its public half is written to C:\ProgramData\AegisAgent\allowed_signers by this script). The
+           package may contain only those two scripts and a manifest; they must be plain text that parses, and the new
+           agent must answer a test ping or the old one is put back. Updates cannot change sshd, the firewall, the
+           authorised key, the task or this setup. Those only change by running a setup script again.
     4. Firewall: opens port 22 ONLY to the desktop's Tailscale address (Windows' own wide-open OpenSSH rule is switched off).
        Nothing is exposed to your Wi-Fi or the internet.
     5. Adds a scheduled task "Aegis nightly inventory" (03:30, runs as you, low priority) that scans file sizes and sends the
@@ -40,13 +46,17 @@ param(
     [string]$SshUser = ''
 )
 
-$SetupVersion = '1'
+$SetupVersion = '2'
 # the desktop's agent key (public half; safe to read). Fingerprint: SHA256:PTG1PkfLqrcEzfss/C0JkLtlEMWD7jytFedF8Oq55Yw
 $PublicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC0qPkWLznof8InQSeqfQbLmH1obd5ccehsKWv9p1pNZ aegis-desktop-agent@desktop-u6qag2s'
-$ExpectedHashes = @{
-    'aegis_agent.ps1'     = '@@AGENT_SHA256@@'
-    'aegis_inventory.ps1' = '@@INVENTORY_SHA256@@'
-}
+# the agent arrives under a versioned file name (so an older copy in the same folder cannot be mistaken for it) and is installed
+# as aegis_agent.ps1
+$AgentSourceName = '@@AGENT_FILE@@'
+$ExpectedHashes = @{}
+$ExpectedHashes[$AgentSourceName] = '@@AGENT_SHA256@@'
+$ExpectedHashes['aegis_inventory.ps1'] = '@@INVENTORY_SHA256@@'
+# the desktop's SEPARATE update-signing key (public half). Fingerprint: SHA256:NvQK2gL3DS3UQ8Bwz51gXWm72rSvTC8RZ5b1Uq3LTOw
+$SigningPublicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFnJiLJNw6wjfpjGBPzHnDt0R5zo+S1MEj904tRBnmrF aegis-update-signing@desktop-u6qag2s'
 
 $AgentHome = 'C:\ProgramData\AegisAgent'
 $SshDir = Join-Path $env:ProgramData 'ssh'
@@ -58,6 +68,7 @@ $TaskName = 'Aegis nightly inventory'
 $RuleName = 'AegisAgentSSH'
 $DefaultRuleName = 'OpenSSH-Server-In-TCP'
 $AuthorizedKeys = Join-Path $AgentHome 'authorized_keys'
+$SignersFile = Join-Path $AgentHome 'allowed_signers'
 $StatePath = Join-Path $AgentHome 'state.json'
 
 $G1 = '# BEGIN AEGIS AGENT GLOBAL (managed by aegis_agent_setup.ps1; remove with -Uninstall)'
@@ -139,6 +150,22 @@ $MinimalSshdConfig = @(
     '# No sftp subsystem is defined. Everything that matters is in the AEGIS AGENT blocks below.',
     ''
 ) -join "`r`n"
+
+function New-AllowedSignersText([string]$key) {
+    if ($key -notmatch '^ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9@._-]+)?$') { throw 'The update-signing public key is not in the expected form.' }
+    $parts = $key -split ' '
+    return ('aegis-update namespaces="aegis-agent-update" ' + $parts[0] + ' ' + $parts[1] + "`r`n")
+}
+
+# Was sshd on this computer BEFORE the Aegis setup began? Decides what -Uninstall may switch off. The first observation is kept
+# on later runs (a re-run must not overwrite "it was not here" with "it is here"), and an OpenSSH install that is NEWER than the
+# agent folder happened during this setup chain (for example the Windows feature finishing after a restart), so it is ours.
+function Resolve-SshdExistedBefore([bool]$existsNow, $oldState, $sshdExeUtc, $homeUtc) {
+    $v = $existsNow
+    if ($oldState -and $null -ne $oldState.sshd_existed_before) { $v = [bool]$oldState.sshd_existed_before }
+    if ($v -and $homeUtc -and $sshdExeUtc -and $sshdExeUtc -gt $homeUtc) { $v = $false }
+    return $v
+}
 
 function New-AuthorizedKeysText([string]$ip, [string]$key) {
     if ($ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') { throw "Not an IPv4 address: $ip" }
@@ -372,6 +399,10 @@ function Invoke-Install {
     Say ('  allowed user:   ' + $user + '   (key-only, from ' + $DesktopIp + ' only)')
     Say ('  firewall:       TCP 22 allowed only from ' + $DesktopIp + "; Windows' open OpenSSH rule switched off")
     Say ('  OpenSSH Server: ' + $(if ($installed) { 'already installed' } else { 'will be installed first (needs internet, about 1 minute; Windows may ask for a restart, and if so this script stops before changing anything else)' }))
+    Say '  updates:        the desktop can install new versions of the agent only from a package signed by its separate update key'
+    $isAdmin = $false
+    try { $isAdmin = [bool](Get-LocalGroupMember -Group 'Administrators' -ErrorAction Stop | Where-Object { $_.Name -like ('*\' + $user) }) } catch {}
+    if (-not $isAdmin) { Say '  NOTE: this user is not an administrator, so signed updates will not be able to write the agent files (the other features work).' }
     Say ('  nightly task:   ' + $(if ($NoTask) { 'skipped (-NoTask)' } else { '03:30 daily as ' + $user + ', low priority, sends a small zip to ' + $DesktopName }))
     if ($DryRun) { Say ''; Say '  This is a DRY RUN: the lines below show each step and nothing is changed.' }
     else {
@@ -390,6 +421,15 @@ function Invoke-Install {
     }
     $defaultRule = Get-NetFirewallRule -Name $DefaultRuleName -ErrorAction SilentlyContinue
     if ($defaultRule -and $defaultRule.Enabled -eq 'True') { $state.default_rule_was_enabled = $true }
+    $oldState = $null
+    if (Test-Path -LiteralPath $StatePath) { try { $oldState = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json } catch {} }
+    $exeUtc = $null; $homeUtc = $null
+    if (Test-Path -LiteralPath $SshdExe) { $exeUtc = (Get-Item -LiteralPath $SshdExe).CreationTimeUtc }
+    if (Test-Path -LiteralPath $AgentHome) { $homeUtc = (Get-Item -LiteralPath $AgentHome).CreationTimeUtc }
+    $state.sshd_existed_before = Resolve-SshdExistedBefore ([bool]$sshdSvc) $oldState $exeUtc $homeUtc
+    if ($oldState -and $null -ne $oldState.default_rule_was_enabled) { $state.default_rule_was_enabled = [bool]$oldState.default_rule_was_enabled }
+    if ($oldState -and $null -ne $oldState.sshd_was_running) { $state.sshd_was_running = [bool]$oldState.sshd_was_running }
+    if (-not $state.sshd_existed_before) { $state.default_rule_was_enabled = $false; $state.sshd_was_running = $false }
 
     Head '1. OpenSSH Server (first: if Windows needs a restart for it, nothing else has been changed yet)'
     if ($installed) { Say '  already installed' }
@@ -398,13 +438,17 @@ function Invoke-Install {
     Head '2. Agent folder'
     Act "create $AgentHome and copy the two scripts in" {
         New-Item -ItemType Directory -Force -Path $AgentHome, (Join-Path $AgentHome 'logs'), (Join-Path $AgentHome 'out') | Out-Null
-        Copy-Item -LiteralPath (Join-Path $here 'aegis_agent.ps1') -Destination (Join-Path $AgentHome 'aegis_agent.ps1') -Force
+        Copy-Item -LiteralPath (Join-Path $here $AgentSourceName) -Destination (Join-Path $AgentHome 'aegis_agent.ps1') -Force
         Copy-Item -LiteralPath (Join-Path $here 'aegis_inventory.ps1') -Destination (Join-Path $AgentHome 'aegis_inventory.ps1') -Force
     }
     Act 'write config.json, hashes.json and state.json' {
         (@{ desktop_name = $DesktopName; desktop_ip = $DesktopIp } | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $AgentHome 'config.json') -Encoding ASCII
-        (@{ agent_sha256 = $ExpectedHashes['aegis_agent.ps1']; inventory_sha256 = $ExpectedHashes['aegis_inventory.ps1'] } | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $AgentHome 'hashes.json') -Encoding ASCII
+        (@{ agent_sha256 = $ExpectedHashes[$AgentSourceName]; inventory_sha256 = $ExpectedHashes['aegis_inventory.ps1'] } | ConvertTo-Json) | Set-Content -LiteralPath (Join-Path $AgentHome 'hashes.json') -Encoding ASCII
         ($state | ConvertTo-Json) | Set-Content -LiteralPath $StatePath -Encoding ASCII
+    }
+    Act 'write allowed_signers (the desktop update-signing public key, namespace aegis-agent-update only) and make the staging and backup folders' {
+        [IO.File]::WriteAllText($SignersFile, (New-AllowedSignersText $SigningPublicKey), (New-Object System.Text.UTF8Encoding($false)))
+        New-Item -ItemType Directory -Force -Path (Join-Path $AgentHome 'staging'), (Join-Path $AgentHome 'backup') | Out-Null
     }
     Act 'lock the folder: SYSTEM and Administrators full control, you read-only (write only in logs and out)' {
         & icacls.exe $AgentHome /inheritance:r /grant:r 'SYSTEM:(OI)(CI)F' 'Administrators:(OI)(CI)F' ($user + ':(OI)(CI)RX') | Out-Null
@@ -502,7 +546,7 @@ function Invoke-Install {
             ('login test through sshd: ' + $(if ($login.Ok) { 'PASS' } else { 'FAIL' })),
             ($login.Lines | ForEach-Object { '   ' + $_ }),
             ('host key: ' + $fp),
-            ('agent sha256: ' + $ExpectedHashes['aegis_agent.ps1']),
+            ('agent sha256: ' + $ExpectedHashes[$AgentSourceName]),
             ('inventory sha256: ' + $ExpectedHashes['aegis_inventory.ps1']),
             ('setup version: ' + $SetupVersion)
         )
