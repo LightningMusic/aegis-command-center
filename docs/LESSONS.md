@@ -76,6 +76,14 @@ Format: `date - what went wrong - what fixed it - rule`.
 - The laptop pull averaged 1.7 MB/s over 9 hours (about 6 GiB/h), so 150 GiB is a day, not an evening; the ETA printed while
   it chewed through small files was meaningless. Quote the average of the big files once they start.
 - A monitor started with `Start-Process` cannot wake me when it exits; use the harness's own background run.
+- "Several Qwen models" was one model: read the GGUF header (`general.name`) and the Ollama manifests (shared blob digest)
+  before counting copies. `local-code:7b` is an alias of `qwen2.5-coder:7b` (same 4.36 GiB blob); DeepHat is a Qwen2.5-Coder
+  fine-tune; two files of equal size can still differ (R6Analyzer's Mistral v0.2 vs GPT4All's v0.1, 640 bytes apart). Search
+  the user's own scripts for who uses a model before offering to delete it (Aider setup uses Ollama's `qwen2.5-coder:7b` and
+  `deephat`; the log summarizer uses `qwen3.5:9b`). Epic's launcher has no command-line uninstall and was open, so a Fortnite
+  removal needs a click or the user's OK to close it.
+- The user said to remove "the other model": I read it as the third item of my list (Mistral), said so, and deleted only
+  that file after checking nothing referenced it. Hedged words ("maybe", "or something like that") are not a yes.
 
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
