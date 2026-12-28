@@ -97,6 +97,12 @@ Format: `date - what went wrong - what fixed it - rule`.
   afterwards, do not depend on `sshd_config_default` (write a minimal base config if it is missing), and on any error write
   an error report (feature state, folder listing, pending-restart flags, DISM log tail) and Taildrop it to the desktop.
   Rule: a script run on a machine you cannot see needs to prove each prerequisite itself and report what it found.
+- Laptop agent went live 12-27 23:38 (setup v2 after a restart; loopback login test PASS; first real ping 23:42). Two desktop-side
+  bugs of mine found only by the real connection: (1) in PowerShell 7 the 5.1 trick `ssh-keygen -N '""'` sets a literal
+  two-quote passphrase, so with BatchMode the server "accepts the key" and then the client never signs ("Permission denied
+  (publickey)"); use `-N ''` in 7 and check with `ssh-keygen -y -P '' -f key`; fixed in place with `ssh-keygen -p -P '""' -N ''`
+  so the key pair, and the laptop, stayed unchanged. (2) `ssh -o UserKnownHostsFile=C:\Users\First Last\...` is split at the
+  space, so the pinned host key was "not known"; quote the path inside the option. `ssh -vv` shows both in seconds.
 - Testing Aegis code that uses `Database`: point `core.database.DB_PATH` at a scratch file before constructing it, and
   close the per-thread connection (`db.conn.close()`) before deleting the temp folder, or Windows refuses to delete the
   file. Qt run offscreen has no fonts, so screenshots show boxes; assert on widget text and row counts. A harness that

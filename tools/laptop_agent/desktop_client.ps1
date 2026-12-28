@@ -35,7 +35,10 @@ if ($Pin) {
 if (-not (Test-Path -LiteralPath $KnownHosts)) { throw "No pinned host key yet ($KnownHosts). Run this once with -Pin <laptop_ssh_host_ed25519_key.pub> after the laptop setup." }
 if (-not (Test-Path -LiteralPath $Key)) { throw "The agent key is missing: $Key" }
 
-$common = @('-i', $Key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', ('UserKnownHostsFile=' + $KnownHosts),
+# ssh splits "-o Name=value" at spaces, so a path with a space (C:\Users\First Last\...) must be quoted inside the option
+$khValue = $KnownHosts
+if ($khValue -match '\s') { $khValue = '"' + $khValue + '"' }
+$common = @('-i', $Key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', ('UserKnownHostsFile=' + $khValue),
             '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=15', '-l', $User)
 if ($ShowCommand) { Write-Host ('ssh ' + (($common + @($HostName, $Command)) | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '); return }
 
