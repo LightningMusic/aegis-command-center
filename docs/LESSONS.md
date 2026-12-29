@@ -123,6 +123,15 @@ Format: `date - what went wrong - what fixed it - rule`.
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
   (`Online`) before re-launching; a wrapper that waits for `Online` and then re-runs the same command avoids a failed start.
 
+### 2026-12-29 - the C: watcher tripped, and the cause was a Windows restore point, not the disk
+- The v2 watcher (exit 2) logged "C: write-through took 13655 ms" at 01:15:19 after 30 quiet hours. No StorPort, disk or
+  Ntfs error was logged. Application log: VSS 8231 "Snapshot creation initiated" at 01:15:04, a new shadow copy at 01:15:20,
+  Ntfs "volume mounted" at 01:15:20, and Task Scheduler launching `\Microsoft\Windows\Setup\PITRTask` (Windows makes these
+  restore points itself) at 01:15:03. C: was idle afterwards (queue 0, 1 ms writes). The drive reads Healthy, wear 0, 54 C.
+- Rule: when the watcher trips, line the time up with VSS/Ntfs/TaskScheduler events and query the idle disk before
+  calling the drive faulty. Two earlier snapshots did NOT trip it, so a snapshot is a likely cause, not a proven one; the
+  NVMe's own max-write-latency counter (9.8 s since the 12-15 boot) says a slow write did happen.
+
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
   (68 files, 24.2 GiB, 0 mismatches, 8.6 min) and the kernel-dump move (four SHA-256s equal, C: original deleted only then).
