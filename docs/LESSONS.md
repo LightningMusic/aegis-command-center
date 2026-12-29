@@ -93,6 +93,16 @@ Format: `date - what went wrong - what fixed it - rule`.
   declined it rather than reword it. Offer a model's size, architecture and recorded use instead, and let the user compare them.
 - The user said to remove "the other model": I read it as the third item of my list (Mistral), said so, and deleted only
   that file after checking nothing referenced it. Hedged words ("maybe", "or something like that") are not a yes.
+- "See which are worth keeping" was a request for facts, not for a delete list: the user keeps the whole D: Ollama store as an
+  offline library ("I don't want to lose them"). Report what each model is and what uses it, and propose no removals from it.
+- For a comparison the safety check will not let me author, ship a neutral tool the user drives (`C:\Coding\model-compare\`:
+  preflight for RAM, commit headroom, other loaded models, busy drive and games; prompts from a file; results in a folder) and
+  test it with harmless prompts on small models. A preflight that refuses is the right outcome when huihui (20 GiB) would not fit
+  in free commit; do not force it.
+- The Wii pull stopped at 96 of 150.5 GiB (166 of 170 files verified) because the laptop left the tailnet for over 30 minutes
+  mid-file; the copier gives up after `MaxStallMinutes` and exits 1, by design. It sorts files smallest first, so the biggest
+  files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
+  (`Online`) before re-launching; a wrapper that waits for `Online` and then re-runs the same command avoids a failed start.
 
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
