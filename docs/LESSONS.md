@@ -103,9 +103,14 @@ Format: `date - what went wrong - what fixed it - rule`.
   and B (huihui, 20 GiB from the USB drive D:) hit Ollama's 15-minute load limit and threw. Save each stage as it completes,
   catch the failure of a later stage, and give a way to redo only that stage. Test in the shell the user actually uses (their
   error text was Windows PowerShell 5.1; there `ConvertFrom-Json` returns a JSON array as one object, so reading saved answers
-  back gave a count of 1 until piped through `ForEach-Object { $_ }`). A model that needs a long load from a slow drive needs a
-  read-only warm-up first; ask the server (`/api/show` modelfile `FROM`) where the file is, this Ollama keeps some models in
-  its own registry with no manifest file on disk.
+  back gave a count of 1 until piped through `ForEach-Object { $_ }`). Ask the server (`/api/show` modelfile `FROM`) where a
+  model file is; this Ollama keeps some models in its own registry with no manifest file on disk.
+- I blamed the slow drive D: for huihui's 15-minute load timeout, built a read-only warm-up, and it failed the same way: the file
+  was cached and the server log was still silent after `load_tensors ... (load_mode = mmap)`. A direct test settled it: loading
+  with `options.use_mmap=false` works (537 s twice, same time with the file freshly cached, so a fixed cost, not disk). A
+  hypothesis from log timing is not a finding until one change flips the result. Test the one variable myself before shipping a
+  fix built on a guess. Also: a reasoning model (huihui) opens with "Here's a thinking process:", so set `think:false` or the
+  token limit is spent before the answer.
 - The Wii pull stopped at 96 of 150.5 GiB (166 of 170 files verified) because the laptop left the tailnet for over 30 minutes
   mid-file; the copier gives up after `MaxStallMinutes` and exits 1, by design. It sorts files smallest first, so the biggest
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
