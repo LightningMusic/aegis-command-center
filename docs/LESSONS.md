@@ -99,6 +99,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   preflight for RAM, commit headroom, other loaded models, busy drive and games; prompts from a file; results in a folder) and
   test it with harmless prompts on small models. A preflight that refuses is the right outcome when huihui (20 GiB) would not fit
   in free commit; do not force it.
+- The user's first model-comparison run lost model A's eight answers: the script wrote results only after BOTH models finished,
+  and B (huihui, 20 GiB from the USB drive D:) hit Ollama's 15-minute load limit and threw. Save each stage as it completes,
+  catch the failure of a later stage, and give a way to redo only that stage. Test in the shell the user actually uses (their
+  error text was Windows PowerShell 5.1; there `ConvertFrom-Json` returns a JSON array as one object, so reading saved answers
+  back gave a count of 1 until piped through `ForEach-Object { $_ }`). A model that needs a long load from a slow drive needs a
+  read-only warm-up first; ask the server (`/api/show` modelfile `FROM`) where the file is, this Ollama keeps some models in
+  its own registry with no manifest file on disk.
 - The Wii pull stopped at 96 of 150.5 GiB (166 of 170 files verified) because the laptop left the tailnet for over 30 minutes
   mid-file; the copier gives up after `MaxStallMinutes` and exits 1, by design. It sorts files smallest first, so the biggest
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
