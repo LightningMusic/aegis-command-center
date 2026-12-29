@@ -111,6 +111,13 @@ Format: `date - what went wrong - what fixed it - rule`.
   hypothesis from log timing is not a finding until one change flips the result. Test the one variable myself before shipping a
   fix built on a guess. Also: a reasoning model (huihui) opens with "Here's a thinking process:", so set `think:false` or the
   token limit is spent before the answer.
+- The user let me read answers 1-3 (my own harmless prompts) and forbade 4-8 (their attack-and-defend questions). Filter the data
+  BEFORE it reaches the screen (`Where-Object Prompt -le 3` at load), compare from metrics for the rest, and render a report
+  by script without printing it. A report built from model output needs no scripts and a Content-Security-Policy in the page:
+  model text can contain HTML. PowerShell traps hit while building it: a function named `Md` is shadowed by the built-in `md`
+  alias (mkdir); `ConvertFrom-Markdown -InputObject "text"` treats the string as a file path (use a temp file and
+  `-LiteralPath`); headless Edge writes its `--screenshot` file a few seconds AFTER the process returns and only a direct `&`
+  call with quoted paths worked from Start-Process.
 - The Wii pull stopped at 96 of 150.5 GiB (166 of 170 files verified) because the laptop left the tailnet for over 30 minutes
   mid-file; the copier gives up after `MaxStallMinutes` and exits 1, by design. It sorts files smallest first, so the biggest
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
