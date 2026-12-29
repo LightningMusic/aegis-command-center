@@ -131,6 +131,10 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Rule: when the watcher trips, line the time up with VSS/Ntfs/TaskScheduler events and query the idle disk before
   calling the drive faulty. Two earlier snapshots did NOT trip it, so a snapshot is a likely cause, not a proven one; the
   NVMe's own max-write-latency counter (9.8 s since the 12-15 boot) says a slow write did happen.
+- The Wii pull finished 03:40 with PASS (170 files, 150.52 GiB). Its "~16 h left" ETA was wrong again (it counts only bytes
+  copied since the restart; the real time was about 11 h). Do not quote it. A PASS line is not enough to report: I also
+  counted the files on F:, summed the sizes, and compared every size to the manifest (an old `X` row for a file that later got a
+  `V` row is the interrupted attempt, not a failure) before saying the copy was done.
 
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
