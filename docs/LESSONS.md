@@ -134,6 +134,15 @@ Format: `date - what went wrong - what fixed it - rule`.
   reaches "skip" in two runs instead of five. Runs with "verify everything" (the panel's default) still revisit skipped files.
 - The running app does not pick this up until Aegis is restarted.
 
+### 2026-12-30 - building the laptop cleanup list
+- A "safe to delete" list needs three checks, not one: the file still matches its verified backup (compare the laptop's
+  `tree` size and mtime with the manifest), the backup is not the user's only other copy (F: is second-copy-only, so the
+  two big folders were verified but still need a decision), and nothing newer exists (the old clone's branches were
+  checked against GitHub from `.git\refs`, and files changed after the last commit counted).
+- A name+size match in the Aegis index is a hint, not proof (see 2026-12-18); the list says which tier is hash-verified.
+- The agent's `tree` refuses a max over 50000 (exit 3); a script that ignores the exit code sees an empty folder and
+  reports "0 files changed". Check the exit code and the line count before trusting an empty result.
+
 ### 2026-12-30 - C: changed-files copy to F: (47,200 of 47,299 files verified, 0 mismatches)
 - Method that worked: compare C: with the old backup's manifest (size + modified time within 2 s) using the same folder and
   exclusion rules as the original backup script, read-only at background priority (2 min for 186k files). The delta was
