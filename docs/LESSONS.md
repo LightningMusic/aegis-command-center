@@ -131,6 +131,13 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Rule: when the watcher trips, line the time up with VSS/Ntfs/TaskScheduler events and query the idle disk before
   calling the drive faulty. Two earlier snapshots did NOT trip it, so a snapshot is a likely cause, not a proven one; the
   NVMe's own max-write-latency counter (9.8 s since the 12-15 boot) says a slow write did happen.
+- 19:16:48 the same day the watcher tripped again, and this one was a REAL C: stall: StorPort 554/557 "an IO took more than
+  30000 ms" on the SPCC NVMe (`MiniportName=stornvme`, `BootDevice=true`; read the event XML, not the message, to name the
+  disk: the ClassDeviceGuid is not the disk's GPT GUID). The log shows at least 12 such stalls (my query was capped at 12): 12-14
+  x8, 12-15, 12-16, 12-27, 12-29. No snapshot or reset this time, no WHEA, no NTFS error, C: not dirty, NVMe Healthy. It happened with 3.2 GiB free RAM
+  (Story AI's Ollama held a 19 GiB runner plus storyteller). So the 01:15 "restore point" explanation is weaker than I said:
+  treat both as the same problem until shown otherwise. The 557 event reported RequestDuration 0 ms, i.e. the write waited in the
+  queue and the drive never saw it late; the drive's own latency counter (9.8 s) never reached 30 s.
 - The Wii pull finished 03:40 with PASS (170 files, 150.52 GiB). Its "~16 h left" ETA was wrong again (it counts only bytes
   copied since the restart; the real time was about 11 h). Do not quote it. A PASS line is not enough to report: I also
   counted the files on F:, summed the sizes, and compared every size to the manifest (an old `X` row for a file that later got a
