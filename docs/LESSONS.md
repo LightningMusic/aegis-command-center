@@ -123,6 +123,20 @@ Format: `date - what went wrong - what fixed it - rule`.
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
   (`Online`) before re-launching; a wrapper that waits for `Online` and then re-runs the same command avoids a failed start.
 
+### 2026-12-30 - C: changed-files copy to F: (47,200 of 47,299 files verified, 0 mismatches)
+- Method that worked: compare C: with the old backup's manifest (size + modified time within 2 s) using the same folder and
+  exclusion rules as the original backup script, read-only at background priority (2 min for 186k files). The delta was
+  68 GiB, but 46 GiB of it was another session's regenerable lab images: leave those out unless asked, and say so.
+- Re-check the list right before the run: 39 rotating browser/backup temp files had vanished within 2 hours. Prune them and
+  keep a `vanished-before-copy` list, or the copier reports NOT CLEAN for files that no longer exist.
+- Live files will not all copy (browser cookies/sessions, leveldb logs, this chat's own .jsonl). The copier retries once and
+  lists them with reasons (here 99: 54 changed size while read, 40 locked, 5 vanished). That is the expected result, not a fault.
+- Live SQLite: copy a backup-API snapshot (source opened read-only), convert it to rollback-journal mode, and name it
+  `aegis.db.snapshot-DATE`, never `aegis.db`, so a stale -wal/-shm copied beside it can never pair with it.
+- Copier (`seed.ps1`): `-StopOnMismatch` stops on the first hash mismatch (exit 3; tested with a forged hash). Give it
+  `-SourceRoot C:` not `C:\`: the trailing backslash makes `C:\\path` with the long-path prefix. Verify the result yourself:
+  manifest rows vs files on F: (count, bytes, no strays, no .part) plus a random SHA-256 spot check.
+
 ### 2026-12-29 - the C: watcher tripped, and the cause was a Windows restore point, not the disk
 - The v2 watcher (exit 2) logged "C: write-through took 13655 ms" at 01:15:19 after 30 quiet hours. No StorPort, disk or
   Ntfs error was logged. Application log: VSS 8231 "Snapshot creation initiated" at 01:15:04, a new shadow copy at 01:15:20,
