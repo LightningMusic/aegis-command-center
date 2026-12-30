@@ -165,6 +165,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   or status excluded. Summarize by folder and name SHAPE, not file names (some saves are adult content).
 - D: free space fell from about 33 GiB to 4.7 GiB between 12-28 and 12-29 (D:\AI and D:\R6_Archive changed). A phone backup
   into D: needs room; check D: free before a long run.
+- The Minecraft VM disk pull (22.87 GiB) finished PASS on 12-30 after two wrapper retries. Waiting for the laptop to answer on
+  port 22 (not just show Online on the tailnet) is what made it run; the one real failure was the laptop hash of the 23 GiB
+  vmdk dropping ("Connection reset"), and the retry only re-hashed (6 min) instead of re-copying. Check count, sizes and no
+  `.part` against the manifest before saying PASS; the ETA the copier prints (1.6 MB/s) was off by hours again.
 
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
