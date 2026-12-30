@@ -135,6 +135,19 @@ Format: `date - what went wrong - what fixed it - rule`.
   copied since the restart; the real time was about 11 h). Do not quote it. A PASS line is not enough to report: I also
   counted the files on F:, summed the sizes, and compared every size to the manifest (an old `X` row for a file that later got a
   `V` row is the interrupted attempt, not a failure) before saying the copy was done.
+- Phone backup (edge 2024) ended "Backup complete" with 8 files under "Errors ... will retry next attempt". Seven were in
+  the backup with matching size AND SHA-256 (checked with `adb shell sha256sum`); one (883 MB) was really missing. The message
+  is stale: `backup_phone_until_complete` only retries a pass that STALLED or lost the connection, so a file that fails on its
+  own gets no retry and the run still ends "complete". Check each listed file against the phone before calling it missing.
+- Phone names can hold full-width characters (U+FF5C and U+FF1A, from yt-dlp). `adb pull` works if the name is built from code
+  points in the script; a shell glob does it for `sha256sum`. Copy to `.part`, rename, set the mtime, hash on the far side.
+- The unplug/replug path is in the code: it re-detects the phone by display name, polls every 5 s for up to 10 min per drop,
+  and tries up to 200 attempts or 8 h. The phone must be unlocked and on File Transfer. "Phone detected again" appeared in the
+  user's own log.
+- Manifest wording: `pending_retry_files` = status failed (will be fetched next run); `permanently_skipped_files` = `skip` flag
+  or status excluded. Summarize by folder and name SHAPE, not file names (some saves are adult content).
+- D: free space fell from about 33 GiB to 4.7 GiB between 12-28 and 12-29 (D:\AI and D:\R6_Archive changed). A phone backup
+  into D: needs room; check D: free before a long run.
 
 ### 2026-12-27 - the backup copier, a C: dip that was two different things, and two stale numbers
 - The F: backup copier (`seed.ps1`: read once, hash while writing, re-read the copy uncached, manifest for resume) passed its pilot
