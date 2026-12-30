@@ -103,6 +103,13 @@ MTP_STALL_TIMEOUT_SECONDS = 480
 # manifest so future attempts stop wasting time retrying a dead file.
 MAX_FILE_FAIL_ATTEMPTS = 5
 
+# A pass that ends cleanly (the phone never stalled or dropped) but leaves
+# some files behind -- "FILE_ERR ... will retry next attempt" -- gets this many
+# extra passes before the run gives up on those files. Kept small on purpose:
+# every failed pass counts toward MAX_FILE_FAIL_ATTEMPTS above, and a file that
+# fails three passes running is not going to be rescued by a fourth.
+MAX_FILE_RETRY_PASSES = 2
+
 # Defaults for the unattended retry loop.
 DEFAULT_MAX_RETRY_ATTEMPTS = 200
 DEFAULT_MAX_TOTAL_RUNTIME_SECONDS = 8 * 60 * 60  # 8 hours — safe for overnight
@@ -1292,7 +1299,14 @@ class PhoneBackupManager:
         result.update(stage="complete", completed_at=datetime.now().isoformat())
         self._record_run(device_dir, result)
         if progress_callback:
-            progress_callback(100, "Backup complete.")
+            # "Backup complete." only when nothing was left behind. A pass that
+            # ended with files that wouldn't copy is not complete, and
+            # backup_phone_until_complete() is about to try those again.
+            left_behind = len(copy_result.get("failed_keys") or [])
+            if left_behind:
+                progress_callback(-3, f"Pass finished, but {left_behind} file(s) didn't copy.")
+            else:
+                progress_callback(100, "Backup complete.")
 
         return result
 
@@ -1368,6 +1382,10 @@ class PhoneBackupManager:
 
     MAX_RETRY_BACKOFF_SECONDS = 120
     DEVICE_POLL_INTERVAL_SECONDS = 5
+    # Breather before re-trying files that failed on their own: the next pass
+    # starts a fresh PowerShell process and a fresh phone session, which is
+    # the whole reason a second try can work where the first did not.
+    FILE_RETRY_PAUSE_SECONDS = 3
 
     # How long to keep watching for a phone that has dropped off the bus
     # before spending another attempt on it. Generous on purpose: the whole
@@ -1459,6 +1477,7 @@ class PhoneBackupManager:
         current_device = device
         interruption_count = 0
         stall_streak = 0          # consecutive retries with no forward progress
+        file_retry_passes = 0     # extra passes spent on files that failed on their own
         did_full_index = False
 
         # If the SAME folder is where the phone stalls two attempts in a row
@@ -1547,6 +1566,29 @@ class PhoneBackupManager:
                 stuck_folder_repeats = 0
 
             if not needs_retry:
+                # The phone held up, but individual files may still have failed
+                # on their own ("didn't complete this pass, will retry next
+                # attempt"). That message is a promise this loop has to keep:
+                # without it the run ended "Backup complete" with those files
+                # still missing. Same phone, same connection -- just go round
+                # again for the leftovers, a couple of times at most.
+                left_behind = list(copy_result.get("failed_keys") or [])
+                if (
+                    left_behind
+                    and file_retry_passes < MAX_FILE_RETRY_PASSES
+                    and not (should_stop and should_stop())
+                    and time.monotonic() - start_time <= max_total_seconds
+                ):
+                    file_retry_passes += 1
+                    if progress_callback:
+                        progress_callback(
+                            -3,
+                            f"{len(left_behind)} file(s) didn't copy this pass — trying "
+                            f"them again (extra pass {file_retry_passes} of "
+                            f"{MAX_FILE_RETRY_PASSES})…",
+                        )
+                    time.sleep(self.FILE_RETRY_PAUSE_SECONDS)
+                    continue
                 break
 
             if should_stop and should_stop():
@@ -1608,6 +1650,20 @@ class PhoneBackupManager:
         last_result["attempts_used"] = last_result.get("attempt", 1)
         last_result["interruption_count"] = interruption_count
         last_result["run_totals"] = dict(run_totals)
+        last_result["file_retry_passes"] = file_retry_passes
+
+        # Files the final pass still could not copy, after the extra passes
+        # above. Recorded on the result (not just buried among the errors) so
+        # the UI can say "finished, but N didn't copy" instead of "complete".
+        still_failed = list(((last_result.get("copy_result") or {}).get("failed_keys")) or [])
+        last_result["files_not_copied"] = still_failed
+        if still_failed:
+            last_result.setdefault("errors", []).insert(
+                0,
+                f"{len(still_failed)} file(s) still would not copy"
+                + (f" after {file_retry_passes} extra pass(es)" if file_retry_passes else "")
+                + " — they are marked as failed in the backup record.",
+            )
 
         if run_threats_new:
             scan = last_result.get("threat_scan")

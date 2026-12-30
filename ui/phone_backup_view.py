@@ -368,11 +368,17 @@ class DeviceBackupPanel(QFrame):
         connection_failed = result.get("connection_failed", False)
         unreachable = stalled or connection_failed
 
+        # Files that still would not copy after the extra passes in
+        # backup_phone_until_complete(). Not "complete" -- say so.
+        not_copied = result.get("files_not_copied") or []
+
         self.progress_bar.setValue(100)
         if unreachable:
             self.progress_bar.setFormat("Paused — phone unreachable")
         elif cancelled:
             self.progress_bar.setFormat("Stopped")
+        elif not_copied:
+            self.progress_bar.setFormat(f"Finished — {len(not_copied)} not copied")
         else:
             self.progress_bar.setFormat("Complete ✓")
             self.finished_ok = True
@@ -492,6 +498,10 @@ class DeviceBackupPanel(QFrame):
             self.status_lbl.setText("Paused — phone unreachable after several retries. Reconnect and run again.")
         elif cancelled:
             self.status_lbl.setText("Backup stopped — progress saved.")
+        elif not_copied:
+            self.status_lbl.setText(
+                f"Backup finished, but {len(not_copied)} file(s) would not copy — see the errors below."
+            )
         else:
             self.status_lbl.setText("Backup complete.")
 
