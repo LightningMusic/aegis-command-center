@@ -138,6 +138,12 @@ Format: `date - what went wrong - what fixed it - rule`.
   (Story AI's Ollama held a 19 GiB runner plus storyteller). So the 01:15 "restore point" explanation is weaker than I said:
   treat both as the same problem until shown otherwise. The 557 event reported RequestDuration 0 ms, i.e. the write waited in the
   queue and the drive never saw it late; the drive's own latency counter (9.8 s) never reached 30 s.
+- Full stall history (Storport/Operational keeps 10,443 records back to 08-04; the 12-event cap I used first hid it): 227 event
+  557s collapse to 90 incidents by merging events within 120 s. Rates per day: 0.20 (Aug-Oct 2), 0.87 (Oct 3-Dec 11), 3.1 (Dec
+  12-16), 0.15 since the VS task was disabled. 78% fall within 6 min of the top of an hour. Read the event's Command field
+  as decimal SCSI opcode (40 = READ(10), 42 = WRITE(10)); 87 of 90 incidents were one 4 KB read. Count incidents, not events, and
+  compare rates over equal periods before saying a fix worked. The last two have no found trigger and C: was idle, so look at the
+  drive (no public firmware for VC407618; evidence for a vendor RMA is in this log) rather than hunting more tasks.
 - The Wii pull finished 03:40 with PASS (170 files, 150.52 GiB). Its "~16 h left" ETA was wrong again (it counts only bytes
   copied since the restart; the real time was about 11 h). Do not quote it. A PASS line is not enough to report: I also
   counted the files on F:, summed the sizes, and compared every size to the manifest (an old `X` row for a file that later got a
