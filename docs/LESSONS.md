@@ -123,6 +123,17 @@ Format: `date - what went wrong - what fixed it - rule`.
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
   (`Online`) before re-launching; a wrapper that waits for `Online` and then re-runs the same command avoids a failed start.
 
+### 2026-12-30 - "will retry next attempt" was a promise nothing kept
+- The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
+  round again when the whole phone stalled or dropped. A file that failed alone was left behind and the run ended "Backup
+  complete". Now a clean pass that leaves files behind gets up to 2 extra passes, and "Backup complete." is only announced
+  when nothing is left; if files still fail, the result and the panel say so (c790e5e).
+- Rule: when a message promises a retry, find the code that does it. Test the loop against a fake phone that fails on
+  script (`tests/test_phone_backup_retry.py` stubs only `_copy_mtp`), and confirm the test fails on the old code.
+- Side effect to remember: every failed pass counts toward `MAX_FILE_FAIL_ATTEMPTS` (5), so a file that always fails now
+  reaches "skip" in two runs instead of five. Runs with "verify everything" (the panel's default) still revisit skipped files.
+- The running app does not pick this up until Aegis is restarted.
+
 ### 2026-12-30 - C: changed-files copy to F: (47,200 of 47,299 files verified, 0 mismatches)
 - Method that worked: compare C: with the old backup's manifest (size + modified time within 2 s) using the same folder and
   exclusion rules as the original backup script, read-only at background priority (2 min for 186k files). The delta was
