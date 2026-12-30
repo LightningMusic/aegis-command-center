@@ -144,6 +144,10 @@ Format: `date - what went wrong - what fixed it - rule`.
   as decimal SCSI opcode (40 = READ(10), 42 = WRITE(10)); 87 of 90 incidents were one 4 KB read. Count incidents, not events, and
   compare rates over equal periods before saying a fix worked. The last two have no found trigger and C: was idle, so look at the
   drive (no public firmware for VC407618; evidence for a vendor RMA is in this log) rather than hunting more tasks.
+- The Funnel watcher fired at 20:10 (exit 4) on a NEW tailnet-only serve entry, :8181 -> Open WebUI (not public; AllowFunnel
+  still only :443). Open WebUI had `features.auth: False`. A watcher that compares the whole status text cannot tell "public"
+  from "tailnet-only", so it now reads `AllowFunnel` from `serve status --json` separately (exit 4 public, 6 tailnet-only).
+  Re-arming takes a fresh baseline: say so in the reply, or the new entry is silently accepted.
 - The Wii pull finished 03:40 with PASS (170 files, 150.52 GiB). Its "~16 h left" ETA was wrong again (it counts only bytes
   copied since the restart; the real time was about 11 h). Do not quote it. A PASS line is not enough to report: I also
   counted the files on F:, summed the sizes, and compared every size to the manifest (an old `X` row for a file that later got a
