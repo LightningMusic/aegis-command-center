@@ -123,6 +123,17 @@ Format: `date - what went wrong - what fixed it - rule`.
   files come last and are the ones left. The manifest and the `.part` make a re-run safe. Check `tailscale status --json`
   (`Online`) before re-launching; a wrapper that waits for `Online` and then re-runs the same command avoids a failed start.
 
+### 2027-01-01 - deleting a Jellyfin library's folder left the library playing ghosts
+- On 2026-12-09 the user approved deleting `D:\Home Base\Media\Watch Later\Other` (570 files, 82 GB). It was also the root of
+  Jellyfin's "Other" library, and nothing told Jellyfin. Jellyfin keeps items whose library root is missing (it assumes the
+  drive is offline), so its database still listed 473 videos and every play gave "fatal player error"; the transcode log says
+  `Error opening input: No such file or directory`. Nobody noticed for three weeks.
+- Rule: before deleting a folder, check it against Jellyfin's library paths (`C:\ProgramData\Jellyfin\Server\root\default\*\*.mblink`).
+  If it is a library root, recreate it empty (or remove the library) and rescan in the same step.
+- Diagnosing: `FFmpeg.Transcode-*.log` in `C:\ProgramData\Jellyfin\Server\log` has the item's path on line 1 and the real error
+  at the end; `data\jellyfin.db` (open read-only, `BaseItems.Path`) lists what Jellyfin thinks is there.
+- When grouping paths to summarise a folder of saved files, cut at the folder level; a fixed depth of 7 printed file names.
+
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
   round again when the whole phone stalled or dropped. A file that failed alone was left behind and the run ended "Backup
