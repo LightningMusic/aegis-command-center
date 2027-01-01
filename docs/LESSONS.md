@@ -165,6 +165,29 @@ Format: `date - what went wrong - what fixed it - rule`.
   does not pass stdin through (a piped probe hung; stop it by task id); use `adb shell` for piped input, and quote a
   remote path with spaces in single quotes. The Aegis phone purge (`core/phone_purge*.py`) is a command-line tool only:
   no UI button, schedule or process runs it, so "holding" it means not running it.
+- Put the 2 recovered videos back in the Jellyfin Other folder (one copy each at the top level, checksums verified) and
+  rescanned with `POST /Items/<id>/Refresh`; the library showed the 2 videos within 5 seconds. The placeholder file stays.
+
+### 2027-01-01 - the huihui chat answered in 6 tokens because the window was full and a paste became 35 messages
+- `C:\Coding\model-compare\chat_with_model.ps1` resends the WHOLE conversation every turn into a fixed 8192-token window.
+  Starting from prompt 7 put 5,130 tokens (prompt + saved answer) in it, the first reply added 2,139 (7,268 = 89%), and a
+  multi-line error message pasted into the console went in as one message PER LINE (the script reads one line at a time),
+  so each line got its own answer: the server log shows 29 more turns growing 7,268 -> 8,171 tokens, each reply 2-8 tokens.
+  Nothing told the user the window was nearly full, and `done_reason` was not `length`, so it looked like a random cap.
+- Evidence came from the Ollama server log, not guesses: Story AI's Ollama writes `D:\AI\logs\storyai-ollama11435_*.err.log`;
+  `stop processing: n_tokens = N` per request and `new prompt, n_ctx_slot = 8192, task.n_tokens = N` show the fill level,
+  and `/api/ps` shows `context_length`. Grep for those lines only and print the matched part (logs can hold chat text).
+  I could not prove why the very first short reply stopped (the window still had ~900 tokens then), only that the window was
+  almost full and the history filled with tiny replies the model then copied.
+- Fix (same day): the script now merges lines already waiting in the console input buffer into ONE message
+  (`[Console]::KeyAvailable` after the first `ReadLine`), estimates tokens (chars / 2.8), shows `~N of 8,192 tokens` after
+  each reply, drops the oldest exchanges (starting prompt last) before a send would leave less than ~1,000 tokens for the
+  answer, sizes `num_predict` from what is really left, refuses one message bigger than the window, and adds `/undo [n]`
+  and `/ctx`. `num_ctx` and `use_mmap` were left alone on purpose: changing a runner option makes Ollama reload the model
+  (about 9 minutes). Tested without touching Ollama: the functions pulled out of the script by the PowerShell AST and run
+  under 5.1 and 7 (rebuilding the 35-line case), and paste handling in a hidden console fed with `WriteConsoleInput`
+  (use virtual-key 0 for punctuation: the quote key's code 0x22 is Page Down and added a blank line).
+- Rule: any chat loop that resends its history needs a context meter and a trim, and a paste must become one message.
 
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
