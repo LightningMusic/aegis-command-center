@@ -146,6 +146,14 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Result of the search (C:, D:, E:, F:, read-only, about 3.3 million files, 13 min at background I/O priority; D: took 773 s):
   190 of 473 entries (37.6 GiB) still exist, 180 of them in `F:\Backups\SD-card-Duchene2-2026-12-27\files` (the SD-card copy).
   283 (44.4 GiB) were found nowhere, including every one of the 109 in the website-named folder.
+- Second round (laptop, G:, H:): no more copies. The laptop's nightly inventory zip has no per-file list (folders and big
+  files only), so a name search there needs `tree` on each folder (Pictures did not exist: "REFUSED: not a folder").
+- The exact record of what a delete removed already existed: `%LOCALAPPDATA%\Aegis\review\parked_delete-*.csv` (path, bytes),
+  written before the delete. Look there first instead of reconstructing sizes. It confirmed all 190 copies byte-for-byte.
+- 67 of the 283 names are in the phone-delete queues (`phone_delete-*.csv`), so they may still be on the handsets; the
+  moto g purge had not run. Check a queue against anything you are about to call lost, and tell the user before that purge.
+- `adb devices` starts the adb server if it is not running ("daemon not running; starting now"); stop it again with
+  `adb kill-server` when you started it.
 
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
