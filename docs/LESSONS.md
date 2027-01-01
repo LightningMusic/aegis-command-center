@@ -188,6 +188,14 @@ Format: `date - what went wrong - what fixed it - rule`.
   under 5.1 and 7 (rebuilding the 35-line case), and paste handling in a hidden console fed with `WriteConsoleInput`
   (use virtual-key 0 for punctuation: the quote key's code 0x22 is Page Down and added a blank line).
 - Rule: any chat loop that resends its history needs a context meter and a trim, and a paste must become one message.
+- Same day, the user's own chat hit the limit mid-script (1,791-token reply, ~109% of 8,192) and wanted to continue "without
+  losing context". An open chat window's history lives only in that process, so the order is `/save` first, then
+  restart. Changing `num_ctx` reloads the model (about 9 minutes), and the script's old "already loaded" shortcut skipped
+  the load when the model was loaded at a DIFFERENT window size, leaving the reload to hit the first chat message
+  unannounced. Compare `/api/ps` `context_length` with the wanted `num_ctx`. Raised the default to 16,384, added
+  `-ResumeFrom`, `/continue` and a lossless `.json` save. The RAM preflight must count the loaded copy as free when
+  reloading, or it blocks a reload that would fit. I did not pre-load the model myself: the user's open window would
+  have sent its next message with the old size and made Ollama reload it a second time.
 
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
