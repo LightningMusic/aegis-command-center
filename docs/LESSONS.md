@@ -140,6 +140,12 @@ Format: `date - what went wrong - what fixed it - rule`.
 - Diagnosing: `FFmpeg.Transcode-*.log` in `C:\ProgramData\Jellyfin\Server\log` has the item's path on line 1 and the real error
   at the end; `data\jellyfin.db` (open read-only, `BaseItems.Path`) lists what Jellyfin thinks is there.
 - When grouping paths to summarise a folder of saved files, cut at the folder level; a fixed depth of 7 printed file names.
+- Keep exact byte sizes in any record list you make from a database you are about to change. The Jellyfin list was written
+  with sizes rounded to 0.1 MB, and after the rescan the exact sizes were gone, so the later drive search could only match
+  name + rounded size. Write `Size (bytes)` as a column.
+- Result of the search (C:, D:, E:, F:, read-only, about 3.3 million files, 13 min at background I/O priority; D: took 773 s):
+  190 of 473 entries (37.6 GiB) still exist, 180 of them in `F:\Backups\SD-card-Duchene2-2026-12-27\files` (the SD-card copy).
+  283 (44.4 GiB) were found nowhere, including every one of the 109 in the website-named folder.
 
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
