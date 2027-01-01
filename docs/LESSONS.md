@@ -154,6 +154,17 @@ Format: `date - what went wrong - what fixed it - rule`.
   moto g purge had not run. Check a queue against anything you are about to call lost, and tell the user before that purge.
 - `adb devices` starts the adb server if it is not running ("daemon not running; starting now"); stop it again with
   `adb kill-server` when you started it.
+- Checked the moto g on 2027-01-01 (phone plugged in, measured from the device): a new USB cable/PC shows `unauthorized`
+  until the user taps Allow on the phone. Only 2 distinct videos of the 283 were still on it (one on the SD card's Download
+  folder, in the purge queue; one in the SD card's Codfish folder, not queued); both copied off and the checksums match the
+  phone. 1,241 of the 1,386 queued files were already gone from the phone, although the purge had not run (cause unknown).
+  The 283 entries are only 173 distinct names (110 names appear twice), so count distinct names before quoting a number.
+- adb listing traps: `find ... -exec stat -c ... {} +` over `adb exec-out` silently DROPPED files (6,286 or 11,210 listed
+  for an SD card that has 25,515); use `find <root>/ -type f -printf '%s|%p\n'` through `adb shell` and check the count
+  against `find ... | wc -l` run twice. Give `find` the root with a trailing slash (`/storage/emulated/0/`). `adb exec-out`
+  does not pass stdin through (a piped probe hung; stop it by task id); use `adb shell` for piped input, and quote a
+  remote path with spaces in single quotes. The Aegis phone purge (`core/phone_purge*.py`) is a command-line tool only:
+  no UI button, schedule or process runs it, so "holding" it means not running it.
 
 ### 2026-12-30 - "will retry next attempt" was a promise nothing kept
 - The copy script says a file that fails on its own "will retry next attempt", but `backup_phone_until_complete()` only went
