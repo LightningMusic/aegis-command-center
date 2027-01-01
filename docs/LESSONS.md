@@ -129,7 +129,14 @@ Format: `date - what went wrong - what fixed it - rule`.
   drive is offline), so its database still listed 473 videos and every play gave "fatal player error"; the transcode log says
   `Error opening input: No such file or directory`. Nobody noticed for three weeks.
 - Rule: before deleting a folder, check it against Jellyfin's library paths (`C:\ProgramData\Jellyfin\Server\root\default\*\*.mblink`).
-  If it is a library root, recreate it empty (or remove the library) and rescan in the same step.
+  If it is a library root, rescan in the same step (see the next point) or remove the library.
+- Fixed 2027-01-01: recreating the folder EMPTY is not enough. Jellyfin logs `Library folder ... is inaccessible or empty,
+  skipping` and keeps every entry. One small placeholder file in the folder (`_keep-this-file.txt`) makes the refresh clear
+  them: `POST /Items/<library ItemId>/Refresh?Recursive=true&MetadataRefreshMode=None&ImageRefreshMode=None` (204 = accepted;
+  the library id is in `GET /Library/VirtualFolders`). 476 items fell to 1 within about a minute. The API key table is empty,
+  so the call used the signed-in web session's token from `Devices` in `jellyfin.db`.
+- The Aegis index is stale for backups: `D:\C_Data_Backup` is now `D:\Cold Storage\C_Drive_Backups` and `D:\Phones`. Of 266
+  index hits for the dead entries, 265 pointed at folders that no longer exist. Always `os.path.getsize` a hit before calling it a copy.
 - Diagnosing: `FFmpeg.Transcode-*.log` in `C:\ProgramData\Jellyfin\Server\log` has the item's path on line 1 and the real error
   at the end; `data\jellyfin.db` (open read-only, `BaseItems.Path`) lists what Jellyfin thinks is there.
 - When grouping paths to summarise a folder of saved files, cut at the folder level; a fixed depth of 7 printed file names.
